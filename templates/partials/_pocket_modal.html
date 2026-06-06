@@ -1,0 +1,69 @@
+{# Modal de Auditoría de Ocio (compartido por /inicio y Forecast). Se incluye una
+   sola vez por página, fuera de #pocketCard, para que el refresco HTMX de la
+   tarjeta no lo duplique. #}
+<div id="ocioModal" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)cerrarOcioAuditoria()">
+  <div class="modal audit-modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 class="modal-title">🧾 Auditoría de Ocio · <span id="ocioModalQuien"></span>
+        <span id="ocioModalTotal" class="audit-count"></span></h3>
+      <button type="button" class="modal-close" onclick="cerrarOcioAuditoria()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body audit-body">
+      <div id="ocioModalLista" class="audit-lista"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const _ocioAudURL = "{{ url_for('forecast.forecast_ocio_auditoria') }}";
+  function _ocioEur(n){return (n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';}
+  function _ocioEsc(s){return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+  function abrirOcioAuditoria(propietario, year, mes, nombre) {
+    const m = document.getElementById('ocioModal');
+    document.getElementById('ocioModalQuien').textContent = nombre || propietario;
+    document.getElementById('ocioModalTotal').textContent = '';
+    document.getElementById('ocioModalLista').innerHTML =
+      '<div class="muted" style="padding:1rem">Cargando movimientos…</div>';
+    m.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    const url = _ocioAudURL + '?propietario=' + encodeURIComponent(propietario) +
+                '&year=' + year + '&mes=' + mes;
+    fetch(url).then(r => r.json()).then(data => {
+      if (data.error) { document.getElementById('ocioModalLista').innerHTML =
+        '<div class="muted" style="padding:1rem">' + _ocioEsc(data.error) + '</div>'; return; }
+      document.getElementById('ocioModalTotal').textContent =
+        '(' + data.n + ' movs · ' + _ocioEur(data.total) + ')';
+      const movs = data.movimientos || [];
+      if (!movs.length) {
+        document.getElementById('ocioModalLista').innerHTML =
+          '<div class="muted" style="padding:1rem">Sin gastos de ocio este mes en este cubo.</div>';
+        return;
+      }
+      let h = '<table class="audit-table"><thead><tr>' +
+        '<th>Fecha</th><th>Concepto</th><th>Tag</th><th class="right">Importe</th>' +
+        '</tr></thead><tbody>';
+      for (const x of movs) {
+        h += '<tr>' +
+          '<td class="audit-fecha">' + _ocioEsc(x.fecha) + '</td>' +
+          '<td class="audit-concepto" title="' + _ocioEsc(x.concepto) + '">' + _ocioEsc(x.concepto) + '</td>' +
+          '<td>' + _ocioEsc(x.tag) + '</td>' +
+          '<td class="right audit-imp neg">' + _ocioEur(x.importe) + '</td>' +
+          '</tr>';
+      }
+      h += '</tbody></table>';
+      document.getElementById('ocioModalLista').innerHTML = h;
+    }).catch(() => {
+      document.getElementById('ocioModalLista').innerHTML =
+        '<div class="muted" style="padding:1rem">Error al cargar.</div>';
+    });
+  }
+  function cerrarOcioAuditoria() {
+    document.getElementById('ocioModal').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('ocioModal').style.display !== 'none') cerrarOcioAuditoria();
+  });
+</script>

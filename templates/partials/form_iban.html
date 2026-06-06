@@ -1,0 +1,55 @@
+{% from "partials/_form_shared.html" import select_owner, select_banco, field_alias, modal_wrapper %}
+
+{% call modal_wrapper("Nueva cuenta bancaria (IBAN)") %}
+<form hx-post="{{ url_for('cuentas.cuenta_crear') }}" hx-swap="none">
+  <input type="hidden" name="tipo_ui" value="iban">
+
+  <div class="modal-body">
+    {{ field_alias("CaixaBank principal") }}
+
+    <div class="form-row two-col">
+      {{ select_owner(owners) }}
+      {{ select_banco(bancos) }}
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Subtipo</label>
+      <select name="subtipo" class="form-select">
+        <option value="corriente">Cuenta corriente</option>
+        <option value="ahorro">Cuenta de ahorro</option>
+      </select>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">IBAN</label>
+      <input type="text" name="iban_full" class="form-input"
+             placeholder="ES23 0000 0000 0000 0000 1489"
+             maxlength="34">
+      <div class="form-hint">Opcional. Solo guardamos los últimos 4 dígitos visibles.</div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Saldo inicial</label>
+      <input type="text" name="saldo_inicial" class="form-input"
+             placeholder="0,00" inputmode="decimal">
+      <div class="form-hint">Saldo actual de la cuenta hoy (puede ser negativo).</div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Notas</label>
+      <input type="text" name="notas" class="form-input"
+             placeholder="Opcional">
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="back-link"
+            hx-get="{{ url_for('cuentas.cuenta_nueva_paso1') }}"
+            hx-target="#modal-root"
+            hx-swap="innerHTML">← Cambiar tipo</button>
+    <button type="button" class="btn btn-ghost"
+            onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+    <button type="submit" class="btn btn-primary">Crear cuenta</button>
+  </div>
+</form>
+{% endcall %}

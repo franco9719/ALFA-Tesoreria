@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Ajustes técnicos · ALFA{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">⚖️ Ajustes técnicos</h1>
+    <p class="aj-subtitle">Auditoría contable de las correcciones de tránsito aplicadas al Forecast.</p>
+  </div>
+  <div class="page-actions">
+    <a href="{{ url_for('forecast.forecast_view') }}" class="btn btn-ghost">← Volver al Forecast</a>
+  </div>
+</div>
+
+{# ===== Resumen ejecutivo ===== #}
+<div class="aj-summary">
+  <div class="aj-kpi">
+    <span class="aj-kpi-label">Asientos registrados</span>
+    <span class="aj-kpi-value">{{ asientos|length }}</span>
+  </div>
+  <div class="aj-kpi">
+    <span class="aj-kpi-label">Importe total compensado</span>
+    <span class="aj-kpi-value">{{ total_ajustado | eur }}</span>
+  </div>
+  <div class="aj-kpi">
+    <span class="aj-kpi-label">Movimientos neutralizados</span>
+    <span class="aj-kpi-value">{{ total_movimientos }}</span>
+  </div>
+</div>
+
+{% if not asientos %}
+  <div class="aj-empty">
+    <div class="aj-empty-icon">🗂️</div>
+    <p>Todavía no hay ajustes registrados.</p>
+    <p class="aj-muted">Los asientos de ajuste aparecerán aquí cuando concilies transferencias desde el Forecast.</p>
+  </div>
+{% else %}
+  <div class="aj-card">
+    <table class="aj-table">
+      <thead>
+        <tr>
+          <th class="aj-col-toggle"></th>
+          <th class="aj-col-fecha">Fecha</th>
+          <th>Concepto</th>
+          <th class="aj-col-importe">Importe</th>
+          <th class="aj-col-detalle">Detalle</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in asientos %}
+        <tr class="aj-row" id="aj-row-{{ a.id }}" onclick="ajToggle({{ a.id }})" tabindex="0"
+            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();ajToggle({{ a.id }})}">
+          <td class="aj-col-toggle"><span class="aj-caret" id="aj-caret-{{ a.id }}">▸</span></td>
+          <td class="aj-col-fecha">{{ a.fecha_ajuste[:16] }}</td>
+          <td class="aj-concepto">{{ a.concepto_origen }}</td>
+          <td class="aj-col-importe aj-importe">{{ a.importe_ajustado | eur }}</td>
+          <td class="aj-col-detalle aj-muted">{{ a.lineas|length }} movimiento{{ 's' if a.lineas|length != 1 else '' }}</td>
+        </tr>
+        <tr class="aj-detail-row" id="aj-detail-{{ a.id }}" hidden>
+          <td colspan="5">
+            <div class="aj-detail">
+              {% if a.descripcion_detalle %}
+                <pre class="aj-detail-text">{{ a.descripcion_detalle }}</pre>
+              {% endif %}
+              <div class="aj-detail-h">📄 Movimientos del extracto neutralizados con este asiento</div>
+              <table class="aj-subtable">
+                <thead>
+                  <tr><th>Fecha</th><th>Cuenta</th><th>Concepto</th><th class="aj-col-importe">Importe</th></tr>
+                </thead>
+                <tbody>
+                  {% for l in a.lineas %}
+                  <tr>
+                    <td>{{ l.fecha }}</td>
+                    <td>{{ l.cuenta }}</td>
+                    <td class="aj-muted">{{ l.concepto }}</td>
+                    <td class="aj-col-importe {{ 'aj-pos' if l.importe >= 0 else 'aj-neg' }}">{{ l.importe | eur }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+
+<script>
+  function ajToggle(id) {
+    const detail = document.getElementById('aj-detail-' + id);
+    const caret = document.getElementById('aj-caret-' + id);
+    const row = document.getElementById('aj-row-' + id);
+    if (!detail) return;
+    const open = !detail.hidden;
+    detail.hidden = open;
+    if (caret) caret.textContent = open ? '▸' : '▾';
+    if (row) row.classList.toggle('aj-row-open', !open);
+  }
+</script>
+{% endblock %}

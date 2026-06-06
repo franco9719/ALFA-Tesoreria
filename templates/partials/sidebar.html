@@ -1,0 +1,80 @@
+{% set section, sub = active_nav if active_nav else (None, None) %}
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="sidebar-brand-mark">α</div>
+    <div>
+      <div class="sidebar-brand-title">ALFA</div>
+      <div class="sidebar-brand-sub">Finanzas personales</div>
+    </div>
+  </div>
+
+  <div class="sidebar-section">Principal</div>
+
+  <a href="{{ url_for('core.inicio_view') }}" class="sidebar-item {% if section == 'inicio' %}active{% endif %}">
+    <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    Inicio
+  </a>
+
+  <div class="sidebar-section">Tesorería</div>
+
+  <a href="#" class="sidebar-item {% if section == 'tesoreria' %}active{% endif %}">
+    <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 9l2-6h14l2 6"/>
+      <path d="M3 9v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9"/>
+      <path d="M8 13h8"/>
+    </svg>
+    Tesorería
+  </a>
+
+  <div class="sidebar-subitems">
+    <a href="{{ url_for('cuentas.cuentas_view') }}"
+       class="sidebar-subitem {% if sub == 'cuentas' %}active{% endif %}">
+      Cuentas
+    </a>
+    <a href="{{ url_for('forecast.forecast_view') }}"
+       class="sidebar-subitem {% if sub == 'forecast' %}active{% endif %}">
+      Forecast
+    </a>
+    <a href="{{ url_for('forecast.ajustes_view') }}"
+       class="sidebar-subitem {% if sub == 'ajustes' %}active{% endif %}">
+      ⚖️ Ajustes
+    </a>
+    <a href="{{ url_for('retos.retos_view') }}"
+       class="sidebar-subitem {% if sub == 'retos' %}active{% endif %}">
+      Retos
+    </a>
+    <a href="{{ url_for('deudas.deudas_view') }}"
+       class="sidebar-subitem {% if sub == 'deudas' %}active{% endif %}">
+      Deudas
+    </a>
+  </div>
+
+  <div class="sidebar-section">Más</div>
+
+  <a href="{{ url_for('tags.tags_admin') }}"
+     class="sidebar-item {% if section == 'mas' and sub == 'tags' %}active{% endif %}">
+    <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+    Tags
+  </a>
+
+  <a href="{{ url_for('core.sugerencias_view') }}"
+     class="sidebar-item {% if section == 'mas' and sub == 'sugerencias' %}active{% endif %}">
+    <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+    Sugerencias
+  </a>
+
+  {# ===== Perfil de usuario + cerrar sesión (anclado abajo) ===== #}
+  {% if current_user.is_authenticated %}
+  <div class="sidebar-footer">
+    {% set _nombre = current_user.nombre or current_user.username %}
+    <div class="sidebar-user">
+      <span class="sidebar-user-avatar">{{ (_nombre[0] | upper) if _nombre else '👤' }}</span>
+      <span class="sidebar-user-name">Hola, {{ _nombre | capitalize }}</span>
+    </div>
+    <a href="{{ url_for('auth.logout') }}" class="sidebar-logout" title="Cerrar sesión">
+      <svg class="sidebar-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+      Cerrar sesión
+    </a>
+  </div>
+  {% endif %}
+</aside>

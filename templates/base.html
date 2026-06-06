@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}ALFA · Tesorería{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script>
+    /* Anti-flicker scroll restore: si hay una posición guardada, ocultamos
+       la página ANTES de que pinte, para que el navegador no muestre
+       primero arriba y luego salte abajo. La revelamos al final del body
+       una vez aplicado el scroll. */
+    (function () {
+      if (sessionStorage.getItem('alfa.scrollY')) {
+        document.documentElement.style.visibility = 'hidden';
+        if ('scrollRestoration' in history) {
+          history.scrollRestoration = 'manual';
+        }
+      }
+    })();
+  </script>
+  <style>
+    /* Anular cualquier smooth-scroll que pudiera animar el salto. */
+    html { scroll-behavior: auto !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    {% include "partials/sidebar.html" %}
+
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Contenedor donde HTMX inyecta el modal -->
+  <div id="modal-root"></div>
+
+  <!-- El selector de emojis global (EmojiPicker) vive ahora en static/js/main.js -->
+  <!-- (FAB de Sugerencias eliminado: el acceso vive en el sidebar → «Más → Sugerencias») -->
+
+  <script>
+    /* =============================================================
+       Preservar la posición de scroll en navegaciones POST/redirect/GET
+       y reloads vía fetch. Funciona JUNTO con el script anti-flicker
+       del <head> que oculta la página hasta que restauramos el scroll.
+    ============================================================= */
+
+    // 1. Antes de cualquier <form> submit, guardamos la Y actual.
+    document.addEventListener('submit', () => {
+      sessionStorage.setItem('alfa.scrollY', String(window.scrollY));
+    });
+
+    // 2. Helper público para reloads desde fetch().
+    window.reloadKeepingScroll = function () {
+      sessionStorage.setItem('alfa.scrollY', String(window.scrollY));
+      window.location.reload();
+    };
+
+    // 3. Restaurar AHORA (final del body, antes del paint).
+    //    El <head> ocultó <html> con visibility:hidden si había scrollY.
+    //    Aquí scrolleamos y revelamos la página de golpe — sin flicker.
+    (function () {
+      const y = sessionStorage.getItem('alfa.scrollY');
+      if (y !== null) {
+        sessionStorage.removeItem('alfa.scrollY');
+        // `instant` evita cualquier animación de scroll
+        window.scrollTo({ top: parseInt(y, 10) || 0, left: 0, behavior: 'instant' });
+      }
+      // Revelar la página (la ocultamos en el head si había scrollY)
+      document.documentElement.style.visibility = '';
+    })();
+
+    // Failsafe: si el script falla por alguna razón, asegurar que la
+    // página se muestra después de 800ms aunque no se haya restaurado.
+    setTimeout(() => { document.documentElement.style.visibility = ''; }, 800);
+  </script>
+</body>
+</html>

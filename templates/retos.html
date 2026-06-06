@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Retos · Tesorería · ALFA{% endblock %}
+
+{% macro avatar(owner_code, size=22) %}
+  {% if owner_code == 'ALBA' %}
+    <span class="reto-avatar reto-avatar-alba" style="width:{{ size }}px; height:{{ size }}px">A</span>
+  {% elif owner_code == 'FRANCO' %}
+    <span class="reto-avatar reto-avatar-franco" style="width:{{ size }}px; height:{{ size }}px">F</span>
+  {% else %}
+    <span class="reto-avatar reto-avatar-conjunto" style="width:{{ size }}px; height:{{ size }}px">C</span>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="retos-header">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.3rem">Retos</h1>
+    <p class="fc-sub">Objetivos de ahorro — individuales o en pareja.</p>
+  </div>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <button type="button" class="btn btn-ghost" onclick="detectarAportaciones()"
+            title="Busca en tus movimientos (tolerante a erratas) aportaciones que encajen con cada reto y las suma automáticamente">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      Detectar aportaciones
+    </button>
+    <a href="{{ url_for('retos.retos_nuevo_form') }}" class="btn btn-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Nuevo reto
+    </a>
+  </div>
+</div>
+
+<div class="retos-tabs">
+  <a href="{{ url_for('retos.retos_view') }}"
+     class="retos-tab {% if not filtro_tipo %}active{% endif %}">
+    Todos <span class="retos-count">{{ retos | length }}</span>
+  </a>
+  <a href="{{ url_for('retos.retos_view', tipo='individual') }}"
+     class="retos-tab {% if filtro_tipo == 'individual' %}active{% endif %}">
+    Mis retos
+  </a>
+  <a href="{{ url_for('retos.retos_view', tipo='conjunto') }}"
+     class="retos-tab {% if filtro_tipo == 'conjunto' %}active{% endif %}">
+    En pareja
+  </a>
+</div>
+
+{% if not retos %}
+<div class="empty-state" style="background:white; border:1px solid var(--border); border-radius:12px; padding:3rem 2rem;">
+  <div class="empty-state-icon">🎯</div>
+  <div class="empty-state-title">No hay retos aún</div>
+  <p class="muted">Crea tu primer objetivo de ahorro — un viaje, una bici, un curso, lo que sea.</p>
+  <a href="{{ url_for('retos.retos_nuevo_form') }}" class="btn btn-primary" style="margin-top:1rem">+ Crear reto</a>
+</div>
+{% endif %}
+
+<div class="retos-grid">
+  {% for r in retos %}
+  {% set c = r.calculo %}
+  {% set pct = c.pct_completado %}
+  {% set pct_bar = pct if pct <= 100 else 100 %}
+  <div class="reto-card {% if r.estado == 'completado' %}completado{% endif %} {% if r.tipo_reto == 'conjunto' %}reto-conjunto{% else %}reto-individual{% endif %}"
+       style="border-left-color: {{ r.color }}">
+
+    {# ----- Header ----- #}
+    <div class="reto-header">
+      <div class="reto-icono" style="background: {{ r.color }}20; color: {{ r.color }}">
+        {{ r.icono or '🎯' }}
+      </div>
+      <div class="reto-title-wrap">
+        <div class="reto-nombre">{{ r.nombre }}</div>
+        {% if r.descripcion %}<div class="reto-desc">{{ r.descripcion }}</div>{% endif %}
+      </div>
+
+      {# Badge tipo #}
+      {% if r.tipo_reto == 'individual' %}
+        <div class="reto-badge individual">
+          {{ avatar(r.creador_code, 18) }}
+          {{ r.creador_display }}
+        </div>
+      {% else %}
+        <div class="reto-badge conjunto">
+          {{ avatar('ALBA', 18) }}{{ avatar('FRANCO', 18) }}
+          <span>En pareja{% if r.reparto_conjunto == '50_50' %} · 50/50{% elif r.reparto_conjunto == 'proporcional' %} · Proporcional{% elif r.reparto_conjunto == 'libre' %} · Libre{% endif %}</span>
+        </div>
+      {% endif %}
+    </div>
+
+    {# ----- Importes + progreso ----- #}
+    <div class="reto-importes">
+      <div class="reto-importe-pri">
+        <span class="amount">{{ "%.0f"|format(r.precio_total) }} €</span>
+        <span class="reto-meta">objetivo</span>
+      </div>
+      {% if r.fecha_objetivo %}
+      <div class="reto-importe-pri">
+        <span>{{ r.fecha_objetivo[8:10] }}/{{ r.fecha_objetivo[5:7] }}/{{ r.fecha_objetivo[2:4] }}</span>
+        <span class="reto-meta">fecha objetivo</span>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="reto-bar">
+      <div class="reto-bar-fill" style="width: {{ pct_bar }}%; background: {{ r.color }}"></div>
+    </div>
+    <div class="reto-progress-info">
+      {% if r.tipo_reto == 'individual' %}
+        <span><b>{{ "%.0f"|format(r.ahorrado_individual + (r.ahorrado_auto or 0)) }} €</b> ahorrado · <span class="muted">{{ "%.1f"|format(pct) }}%</span>{% if r.ahorrado_auto %}<span class="reto-auto-tag" title="Detectado automáticamente desde tus movimientos">🔎 {{ "%.0f"|format(r.ahorrado_auto) }} € auto</span>{% endif %}</span>
+      {% else %}
+        <span><b>{{ "%.0f"|format(r.ahorrado_alba + r.ahorrado_franco + (r.ahorrado_auto or 0)) }} €</b> ahorrado · <span class="muted">{{ "%.1f"|format(pct) }}%</span>{% if r.ahorrado_auto %}<span class="reto-auto-tag" title="Detectado automáticamente desde tus movimientos">🔎 {{ "%.0f"|format(r.ahorrado_auto) }} € auto</span>{% endif %}</span>
+      {% endif %}
+      <span class="muted">faltan <b>{{ "%.0f"|format(c.falta if c.falta > 0 else 0) }} €</b></span>
+    </div>
+
+    {# ----- Desglose conjunto ----- #}
+    {% if r.tipo_reto == 'conjunto' %}
+    <div class="reto-conjunto-row">
+      <div class="reto-conjunto-user">
+        {{ avatar('ALBA', 22) }}
+        <div>
+          <div class="reto-conjunto-nombre">Alba</div>
+          <div class="reto-conjunto-importe amount">{{ "%.0f"|format(r.ahorrado_alba) }} €</div>
+        </div>
+      </div>
+      <div class="reto-conjunto-user">
+        {{ avatar('FRANCO', 22) }}
+        <div>
+          <div class="reto-conjunto-nombre">Franco</div>
+          <div class="reto-conjunto-importe amount">{{ "%.0f"|format(r.ahorrado_franco) }} €</div>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    {# ----- Cuota + acciones ----- #}
+    {% if r.estado == 'completado' %}
+      <div class="reto-completado-msg">🎉 ¡Reto completado!</div>
+    {% else %}
+      <div class="reto-cuota">
+        {% if r.tipo_reto == 'individual' %}
+          <div class="reto-cuota-text">
+            Necesitas <b class="amount">{{ "%.0f"|format(c.cuota_total) }} €/mes</b>
+            durante <b>{{ c.meses_restantes }}</b> mes(es)
+          </div>
+        {% else %}
+          <div class="reto-cuota-text">
+            Total: <b class="amount">{{ "%.0f"|format(c.cuota_total) }} €/mes</b>
+            {% if c.cuota_alba is not none %}
+              (<b class="amount">{{ "%.0f"|format(c.cuota_alba) }} €</b> cada uno)
+            {% endif %}
+            · <b>{{ c.meses_restantes }}</b> mes(es)
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="reto-acciones">
+        {% if r.tipo_reto == 'individual' %}
+          <form method="post" action="{{ url_for('retos.retos_aportar', reto_id=r.id) }}" class="reto-aportar-form">
+            <input type="hidden" name="quien" value="individual">
+            <input type="number" name="importe" step="0.01" min="0" placeholder="€" class="reto-input-importe">
+            <button type="submit" class="btn-aportar">+ Aportar</button>
+          </form>
+        {% else %}
+          <form method="post" action="{{ url_for('retos.retos_aportar', reto_id=r.id) }}" class="reto-aportar-form">
+            <input type="hidden" name="quien" value="alba">
+            <input type="number" name="importe" step="0.01" min="0" placeholder="€ Alba" class="reto-input-importe">
+            <button type="submit" class="btn-aportar">+ Alba</button>
+          </form>
+          <form method="post" action="{{ url_for('retos.retos_aportar', reto_id=r.id) }}" class="reto-aportar-form">
+            <input type="hidden" name="quien" value="franco">
+            <input type="number" name="importe" step="0.01" min="0" placeholder="€ Franco" class="reto-input-importe">
+            <button type="submit" class="btn-aportar">+ Franco</button>
+          </form>
+        {% endif %}
+        <a href="{{ url_for('retos.retos_editar_form', reto_id=r.id) }}" class="tags-btn-del" title="Editar reto">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        </a>
+        <form method="post" action="{{ url_for('retos.retos_eliminar', reto_id=r.id) }}" style="display:inline"
+              onsubmit="return confirm('¿Eliminar el reto «{{ r.nombre }}»?');">
+          <button type="submit" class="tags-btn-del" title="Eliminar reto">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{# ----- Overlay de felicidades al completar retos ----- #}
+<div id="celebra-overlay" class="celebra-overlay" style="display:none" onclick="cerrarCelebra()">
+  <div class="celebra-card" onclick="event.stopPropagation()">
+    <div class="celebra-emoji">🎉</div>
+    <div class="celebra-titulo">¡Felicidades!</div>
+    <div class="celebra-texto" id="celebra-texto"></div>
+    <button class="btn btn-primary" onclick="cerrarCelebra()">¡Genial!</button>
+  </div>
+</div>
+
+<script>
+  async function detectarAportaciones() {
+    try {
+      const r = await fetch("{{ url_for('retos.retos_run_matcher') }}", {method: 'POST'});
+      const res = await r.json();
+      const completados = res.completados_nombres || [];
+      if (completados.length) {
+        const lista = completados.map(n => `«${n}»`).join(', ');
+        document.getElementById('celebra-texto').innerHTML =
+          `Has completado ${completados.length === 1 ? 'el reto' : 'los retos'}: <b>${lista}</b> 🥳`;
+        document.getElementById('celebra-overlay').style.display = 'flex';
+        // Recargar al cerrar para reflejar el nuevo estado.
+        document.getElementById('celebra-overlay').dataset.reload = '1';
+      } else if (res.aportaciones_nuevas) {
+        alert(`Se detectaron ${res.aportaciones_nuevas} aportación(es) nueva(s) (${res.importe_sumado} €).`);
+        window.reloadKeepingScroll();
+      } else {
+        alert('No se han encontrado aportaciones nuevas que coincidan con tus retos.');
+      }
+    } catch (e) {
+      alert('Error al detectar aportaciones.');
+    }
+  }
+  function cerrarCelebra() {
+    const ov = document.getElementById('celebra-overlay');
+    ov.style.display = 'none';
+    if (ov.dataset.reload === '1') window.reloadKeepingScroll();
+  }
+</script>
+{% endblock %}

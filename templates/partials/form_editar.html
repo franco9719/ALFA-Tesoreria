@@ -1,0 +1,118 @@
+{% from "partials/_form_shared.html" import modal_wrapper %}
+
+{% call modal_wrapper("Editar información de cuenta") %}
+<form hx-post="{{ url_for('cuentas.cuenta_actualizar', cuenta_id=cuenta.id) }}" hx-swap="none">
+
+  <div class="modal-body">
+    <div class="form-row">
+      <label class="form-label">Alias <span class="req">*</span></label>
+      <input type="text" name="alias" class="form-input" required value="{{ cuenta.alias }}">
+    </div>
+
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Titular</label>
+        <select name="owner_code" class="form-select">
+          {% for o in owners %}
+          <option value="{{ o.code }}" {% if o.code == cuenta.owner_code %}selected{% endif %}>
+            {{ o.display_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label">Banco</label>
+        <select name="banco_code" class="form-select">
+          {% for b in bancos %}
+          <option value="{{ b.code }}" {% if b.code == cuenta.banco_code %}selected{% endif %}>
+            {{ b.display_name }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+
+    {% if cuenta.tipo in ('corriente', 'ahorro') %}
+    <div class="form-row">
+      <label class="form-label">Subtipo</label>
+      <select name="subtipo" class="form-select">
+        <option value="corriente" {% if cuenta.tipo == 'corriente' %}selected{% endif %}>Cuenta corriente</option>
+        <option value="ahorro" {% if cuenta.tipo == 'ahorro' %}selected{% endif %}>Cuenta de ahorro 🐷</option>
+      </select>
+      <div class="form-hint">Marca "Cuenta de ahorro" para que aparezca con su distintivo y se use en los retos.</div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">IBAN</label>
+      <input type="text" name="iban_full" class="form-input"
+             value="{{ cuenta.iban_full or '' }}"
+             placeholder="ES23 0000 0000 0000 0000 1489" maxlength="34">
+    </div>
+    {% endif %}
+
+    {% if cuenta.tipo == 'tarjeta_credito' %}
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Últimos 4 dígitos</label>
+        <input type="text" name="tarjeta_last4" class="form-input"
+               value="{{ cuenta.tarjeta_last4 or '' }}" maxlength="4" pattern="[0-9]{4}">
+      </div>
+      <div>
+        <label class="form-label">Día de cargo</label>
+        <input type="number" name="dia_cargo" class="form-input"
+               value="{{ cuenta.dia_cargo or '' }}" min="1" max="31">
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Límite</label>
+      <input type="text" name="limite" class="form-input"
+             value="{{ cuenta.limite or '' }}" inputmode="decimal">
+    </div>
+    {% endif %}
+
+    {% if cuenta.tipo == 'prestamo' %}
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Importe total</label>
+        <input type="text" name="importe_total" class="form-input"
+               value="{{ cuenta.importe_total or '' }}" inputmode="decimal">
+      </div>
+      <div>
+        <label class="form-label">Cuota mensual</label>
+        <input type="text" name="cuota_mensual" class="form-input"
+               value="{{ cuenta.cuota_mensual or '' }}" inputmode="decimal">
+      </div>
+    </div>
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Fecha inicio</label>
+        <input type="date" name="fecha_apertura" class="form-input"
+               value="{{ cuenta.fecha_apertura or '' }}">
+      </div>
+      <div>
+        <label class="form-label">Fecha fin</label>
+        <input type="date" name="fecha_cierre" class="form-input"
+               value="{{ cuenta.fecha_cierre or '' }}">
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="form-row">
+      <label class="form-label">Saldo inicial</label>
+      <input type="text" name="saldo_inicial" class="form-input"
+             value="{{ cuenta.saldo_inicial or '' }}" inputmode="decimal">
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Notas</label>
+      <input type="text" name="notas" class="form-input"
+             value="{{ cuenta.notas or '' }}" placeholder="Opcional">
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="btn btn-ghost"
+            onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+    <button type="submit" class="btn btn-primary">Guardar cambios</button>
+  </div>
+</form>
+{% endcall %}

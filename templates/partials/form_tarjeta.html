@@ -1,0 +1,59 @@
+{% from "partials/_form_shared.html" import select_owner, select_banco, field_alias, modal_wrapper %}
+
+{% call modal_wrapper("Nueva tarjeta de crédito") %}
+<form hx-post="{{ url_for('cuentas.cuenta_crear') }}" hx-swap="none">
+  <input type="hidden" name="tipo_ui" value="tarjeta">
+
+  <div class="modal-body">
+    {{ field_alias("AMEX Platinum") }}
+
+    <div class="form-row two-col">
+      {{ select_owner(owners) }}
+      {{ select_banco(bancos) }}
+    </div>
+
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Últimos 4 dígitos</label>
+        <input type="text" name="tarjeta_last4" class="form-input"
+               placeholder="4610" maxlength="4" inputmode="numeric"
+               pattern="[0-9]{4}">
+      </div>
+      <div>
+        <label class="form-label">Día de cargo</label>
+        <input type="number" name="dia_cargo" class="form-input"
+               placeholder="1" min="1" max="31">
+        <div class="form-hint">Día del mes en que se pasa el cargo.</div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Límite de la tarjeta</label>
+      <input type="text" name="limite" class="form-input"
+             placeholder="3.000,00" inputmode="decimal">
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Saldo inicial (deuda actual)</label>
+      <input type="text" name="saldo_inicial" class="form-input"
+             placeholder="0,00" inputmode="decimal">
+      <div class="form-hint">Importe pendiente de cargo del ciclo actual.</div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Notas</label>
+      <input type="text" name="notas" class="form-input" placeholder="Opcional">
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="back-link"
+            hx-get="{{ url_for('cuentas.cuenta_nueva_paso1') }}"
+            hx-target="#modal-root"
+            hx-swap="innerHTML">← Cambiar tipo</button>
+    <button type="button" class="btn btn-ghost"
+            onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+    <button type="submit" class="btn btn-primary">Crear tarjeta</button>
+  </div>
+</form>
+{% endcall %}

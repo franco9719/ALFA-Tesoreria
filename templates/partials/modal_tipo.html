@@ -1,0 +1,64 @@
+<div class="modal-backdrop" onclick="if(event.target===this)document.getElementById('modal-root').innerHTML=''">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Añadir cuenta</div>
+      <button class="modal-close"
+              onclick="document.getElementById('modal-root').innerHTML=''">×</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0 0 1.2rem 0; color: var(--text-muted); font-size: 0.9rem">
+        Elige qué tipo de cuenta o producto financiero quieres añadir.
+      </p>
+
+      <div class="tipo-grid">
+        <button class="tipo-option"
+                hx-get="{{ url_for('cuentas.cuenta_nueva_paso2', tipo='iban') }}"
+                hx-target="#modal-root"
+                hx-swap="innerHTML">
+          <div class="tipo-option-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 9l9-6 9 6v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+              <path d="M3 10h18"/>
+            </svg>
+          </div>
+          <div>
+            <div class="tipo-option-title">Cuenta bancaria (IBAN)</div>
+            <div class="tipo-option-desc">Cuenta corriente o de ahorro con número IBAN.</div>
+          </div>
+        </button>
+
+        <button class="tipo-option"
+                hx-get="{{ url_for('cuentas.cuenta_nueva_paso2', tipo='tarjeta') }}"
+                hx-target="#modal-root"
+                hx-swap="innerHTML">
+          <div class="tipo-option-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"/>
+              <line x1="2" y1="10" x2="22" y2="10"/>
+            </svg>
+          </div>
+          <div>
+            <div class="tipo-option-title">Tarjeta de crédito</div>
+            <div class="tipo-option-desc">Tarjeta con límite y día de cargo mensual.</div>
+          </div>
+        </button>
+
+        <button class="tipo-option"
+                hx-get="{{ url_for('cuentas.cuenta_nueva_paso2', tipo='prestamo') }}"
+                hx-target="#modal-root"
+                hx-swap="innerHTML">
+          <div class="tipo-option-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2"/>
+            </svg>
+          </div>
+          <div>
+            <div class="tipo-option-title">Préstamo / Hipoteca</div>
+            <div class="tipo-option-desc">Préstamo personal o hipotecario con cuota mensual.</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

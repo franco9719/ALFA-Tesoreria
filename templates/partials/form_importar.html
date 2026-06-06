@@ -1,0 +1,36 @@
+{% from "partials/_form_shared.html" import modal_wrapper %}
+
+{% call modal_wrapper("Importar movimientos · " + cuenta.alias) %}
+<form hx-post="{{ url_for('cuentas.cuenta_importar', cuenta_id=cuenta.id) }}"
+      hx-target="#modal-root" hx-swap="innerHTML"
+      hx-encoding="multipart/form-data">
+
+  <div class="modal-body">
+    <p style="margin:0 0 1rem 0; color:var(--text-muted); font-size:0.9rem">
+      Sube un extracto bancario. ALFA detecta el formato automáticamente.
+    </p>
+
+    <div class="form-row">
+      <label class="form-label">Formatos soportados</label>
+      <ul class="formato-list">
+        {% for code, name in formatos %}
+        <li>{{ name }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Archivo <span class="req">*</span></label>
+      <input type="file" name="file" class="form-input" required
+             accept=".csv,.xlsx,.xls,.pdf">
+      <div class="form-hint">Los movimientos ya existentes (misma fecha + concepto + importe) se ignoran para evitar duplicados.</div>
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="btn btn-ghost"
+            onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+    <button type="submit" class="btn btn-primary">Importar</button>
+  </div>
+</form>
+{% endcall %}

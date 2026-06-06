@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}Sugerencias · ALFA{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Sugerencias</h1>
+  <div class="page-actions">
+    <a class="btn btn-ghost" href="{{ url_for('core.sugerencias_export_xlsx', ver=ver) }}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+      Exportar a Excel
+    </a>
+    <a class="btn btn-ghost" href="{{ url_for('core.sugerencias_export_pdf', ver=ver) }}">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+      Exportar a PDF
+    </a>
+  </div>
+</div>
+
+<div class="accounts-card" style="padding:1.25rem 1.5rem;">
+  <div class="cfg-section-head">
+    <div>
+      <div class="rules-card-title">💡 Buzón de sugerencias</div>
+      <div class="rules-card-desc">
+        Ideas y notas apuntadas con el botón flotante de "Sugerencia".
+        {% if n_activos %}<b>{{ n_activos }}</b> sin archivar.{% endif %}
+      </div>
+    </div>
+    <div class="cfg-tabs">
+      <a class="cfg-tab {% if ver == 'activos' %}active{% endif %}"   href="{{ url_for('core.sugerencias_view', ver='activos') }}">Activas</a>
+      <a class="cfg-tab {% if ver == 'archivados' %}active{% endif %}" href="{{ url_for('core.sugerencias_view', ver='archivados') }}">Archivadas</a>
+      <a class="cfg-tab {% if ver == 'todos' %}active{% endif %}"     href="{{ url_for('core.sugerencias_view', ver='todos') }}">Todas</a>
+    </div>
+  </div>
+
+  {% if feedback %}
+  <div class="fb-list">
+    {% for f in feedback %}
+    <div class="fb-item {% if f.archivado %}archivado{% endif %}">
+      <div class="fb-item-body">
+        <div class="fb-item-text">{{ f.texto }}</div>
+        <div class="fb-item-meta">
+          <span>{{ f.created_at[8:10] }}/{{ f.created_at[5:7] }}/{{ f.created_at[0:4] }} · {{ f.created_at[11:16] }}</span>
+          {% if f.contexto %}<span class="dot-sep">·</span><span class="fb-item-ctx">{{ f.contexto }}</span>{% endif %}
+          {% if f.archivado %}<span class="dot-sep">·</span><span class="fb-archivado-tag">archivada</span>{% endif %}
+        </div>
+      </div>
+      <div class="fb-item-actions">
+        <form method="post" action="{{ url_for('core.feedback_archivar', fb_id=f.id) }}">
+          {% if f.archivado %}<input type="hidden" name="desarchivar" value="1">{% endif %}
+          <button type="submit" class="btn-icon" title="{{ 'Desarchivar' if f.archivado else 'Archivar' }}">
+            {% if f.archivado %}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 14 3 6 21 6 21 14"/><path d="M3 14h6l2 3h2l2-3h6"/></svg>
+            {% else %}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+            {% endif %}
+          </button>
+        </form>
+        <form method="post" action="{{ url_for('core.feedback_eliminar', fb_id=f.id) }}"
+              onsubmit="return confirm('¿Eliminar esta sugerencia definitivamente?')">
+          <button type="submit" class="btn-icon danger" title="Eliminar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state" style="padding:2rem 0">
+    <div class="empty-state-icon">📝</div>
+    <div class="empty-state-title">No hay sugerencias aquí</div>
+    <div>Usa el botón flotante <b>"Sugerencia"</b> (abajo a la derecha) en cualquier pantalla para apuntar ideas al vuelo.</div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

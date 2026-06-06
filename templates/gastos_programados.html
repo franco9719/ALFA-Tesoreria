@@ -1,0 +1,490 @@
+{% extends "base.html" %}
+{% block title %}Conceptos programados · Forecast · ALFA{% endblock %}
+
+{% set MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'] %}
+
+{% block content %}
+<div class="retos-header">
+  <div>
+    <a href="{{ url_for('forecast.forecast_view') }}" class="muted small" style="text-decoration:none">← Volver a Forecast</a>
+    <h1 class="page-title" style="margin-bottom:0.3rem">Conceptos programados</h1>
+    <p class="fc-sub">Gastos e ingresos recurrentes con cuota variable por mes y año. Se inyectan en el Previsto del Forecast.</p>
+  </div>
+  <div style="display:flex; gap:0.5rem; align-items:center;">
+    <form method="post" action="{{ url_for('forecast.gastos_programados_importar_forecast') }}" style="display:inline"
+          title="Da de alta como pendientes los conceptos presupuestados en el Forecast (excluye deudas y retos)">
+      <button type="submit" class="btn btn-ghost">⤓ Importar conceptos del Forecast</button>
+    </form>
+    <button type="button" class="btn btn-primary" onclick="gpAbrir(null)">+ Programar</button>
+  </div>
+</div>
+
+{% if request.args.get('importados') is not none %}
+<div class="alert {% if request.args.get('importados')|int > 0 %}alert-success{% else %}alert-info{% endif %}" style="margin-bottom:1rem">
+  {% if request.args.get('importados')|int > 0 %}
+    ✔ Se han dado de alta <b>{{ request.args.get('importados') }}</b> concepto(s) del Forecast como <b>pendientes de configurar</b>. Asígnales su cuenta corriente para activar las alertas de tesorería.
+  {% else %}
+    No había conceptos nuevos que importar (ya estaban todos creados o pertenecen a Deudas/Retos).
+  {% endif %}
+</div>
+{% endif %}
+
+{# ====== Tabla con lista ====== #}
+<div class="tags-card">
+  {% if not items %}
+  <div class="empty-state" style="padding: 2.5rem 2rem">
+    <div class="empty-state-icon">📅</div>
+    <div class="empty-state-title">Aún no hay conceptos programados</div>
+    <p class="muted">Pulsa «+ Programar» para crear tu primera regla recurrente.</p>
+  </div>
+  {% else %}
+  <div class="gp-toolbar">
+    <input type="search" id="gpSearch" class="gp-search" placeholder="🔍 Buscar concepto por nombre…"
+           oninput="gpFiltrar()" autocomplete="off">
+    <span id="gpCount" class="gp-count"></span>
+  </div>
+  <table class="tags-table" id="gpTable">
+    <thead>
+      <tr>
+        <th class="gp-sortable" data-sort="nombre" onclick="gpSort(this)">Nombre <span class="gp-sort-ind"></span></th>
+        <th>Tag / Sub Tag</th>
+        <th class="right gp-sortable" data-sort="importe" onclick="gpSort(this)">Importe <span class="gp-sort-ind"></span></th>
+        <th>Años con datos</th>
+        <th class="gp-sortable" data-sort="tipo" onclick="gpSort(this)">Tipo <span class="gp-sort-ind"></span></th>
+        <th class="tags-col-toggle">Activo</th>
+        <th class="tags-col-del"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for gp in items %}
+      {% set pendiente = (not gp.tag_id) or (not gp.cuenta_corriente_id) %}
+      {% set es_dup = gp.id in duplicados %}
+      <tr class="gp-row {% if not gp.activo %}tags-row-hidden{% endif %} {% if pendiente %}gp-row-pendiente{% endif %} {% if es_dup %}gp-row-dup{% endif %}"
+          data-nombre="{{ gp.nombre|e }}" data-importe="{{ gp.importe }}"
+          data-tipo="{{ 'ingreso' if gp.es_ingreso else 'gasto' }}">
+        <td>
+          <div style="font-weight:500">
+            {{ gp.nombre }} {% if gp.alerta_vencimiento %}<span title="Aviso de vencimiento activo">🔔</span>{% endif %}
+            {% if pendiente %}<span class="gp-badge pendiente" title="Falta asignar tag y/o cuenta corriente">Pendiente de configurar</span>{% endif %}
+            {% if es_dup %}<span class="gp-badge dup" title="Mismo nombre, cuenta e importes que otro gasto activo">⚠️ Posible duplicado</span>{% endif %}
+          </div>
+          <div class="muted small">
+            {% if gp.cuenta_alias %}{{ gp.cuenta_alias }}{% else %}<span style="color:var(--text-subtle)">sin cuenta</span>{% endif %}
+            {% if gp.dia_cobro %} · día {{ gp.dia_cobro }}{% endif %}{% if gp.margen_tolerancia %} · ±{{ '%g'|format(gp.margen_tolerancia) }}%{% endif %}
+          </div>
+        </td>
+        <td class="muted small">
+          {{ gp.tag_display or "—" }}
+          {% if gp.subtag_display %} <br><span style="color:var(--text-subtle)">↳ {{ gp.subtag_display }}</span>{% endif %}
+        </td>
+        <td class="right amount" style="font-weight:600">
+          {{ "%.2f"|format(gp.importe) }} €
+          {% if gp.n_anios_matriz %}<div class="muted small" style="font-weight:400">cuota variable</div>{% endif %}
+        </td>
+        <td class="muted small">
+          {% if gp.n_anios_matriz %}{{ gp.n_anios_matriz }} año(s){% else %}<span style="color:var(--text-subtle)">modelo simple</span>{% endif %}
+        </td>
+        <td>
+          {% if gp.es_ingreso %}
+            <span class="reto-badge individual" style="background:#dcfce7; color:#166534">Ingreso</span>
+          {% else %}
+            <span class="reto-badge individual" style="background:#fee2e2; color:#991b1b">Gasto</span>
+          {% endif %}
+        </td>
+        <td class="tags-col-toggle">
+          <form method="post" action="{{ url_for('forecast.gastos_programados_toggle', gp_id=gp.id) }}" style="display:inline">
+            <input type="hidden" name="activo" value="{% if gp.activo %}0{% else %}1{% endif %}">
+            <button type="submit" class="tags-toggle {% if gp.activo %}on{% else %}off{% endif %}"
+                    title="{% if gp.activo %}Click para desactivar{% else %}Click para activar{% endif %}">
+              <span class="tags-toggle-slider"></span>
+            </button>
+          </form>
+        </td>
+        <td class="tags-col-del">
+          <div class="gp-actions">
+            <button type="button" class="tags-btn-del" title="Editar" onclick="gpAbrir({{ gp.id }})">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+            </button>
+            <button type="button" class="tags-btn-del" title="Duplicar (nace pendiente de configurar)" onclick="gpDuplicar({{ gp.id }})">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <form method="post" action="{{ url_for('forecast.gastos_programados_eliminar', gp_id=gp.id) }}" style="display:inline"
+                  onsubmit="return confirm('¿Eliminar «{{ gp.nombre }}»?');">
+              <button type="submit" class="tags-btn-del" title="Eliminar">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+{# ====== MODAL: programar / editar gasto con matriz mensual ====== #}
+<div id="gpModal" class="gp-modal-overlay" hidden onclick="if(event.target===this)gpCerrar()">
+  <div class="gp-modal" role="dialog" aria-modal="true">
+    <header class="gp-modal-head">
+      <h3 id="gpModalTitulo" class="gp-modal-title">Programar concepto recurrente</h3>
+      <button type="button" class="gp-modal-close" onclick="gpCerrar()" aria-label="Cerrar">✕</button>
+    </header>
+
+    <form id="gpForm" method="post" action="{{ url_for('forecast.gastos_programados_guardar') }}" class="gp-modal-body">
+      <input type="hidden" name="gp_id" id="gp_id" value="">
+      <input type="hidden" name="matriz" id="gp_matriz" value="">
+
+      <div id="gpAutoHint" class="gp-autohint" hidden>
+        ✨ <b>Datos sugeridos desde el Forecast.</b> Revísalos y, sobre todo, asigna la
+        <b>cuenta corriente fija</b> y el día de cobro. Al guardar, dejará de estar «pendiente».
+      </div>
+
+      {# ---- Campos fijos ---- #}
+      <div class="gp-fields">
+        <div class="gp-field gp-col-2">
+          <label>Nombre del gasto</label>
+          <input type="text" name="nombre" id="gp_nombre" required placeholder="Ej. WiFi / Alquiler piso">
+        </div>
+        <div class="gp-field">
+          <label>Tag</label>
+          <select name="tag_id" id="gp_tag" onchange="gpActualizarSubtags()">
+            <option value="">— sin asociar —</option>
+            {% for t in tags_padres %}<option value="{{ t.id }}">{{ t.display_name }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="gp-field">
+          <label>Sub tag</label>
+          <select name="subtag_id" id="gp_subtag" disabled>
+            <option value="">— ninguno —</option>
+          </select>
+        </div>
+        <div class="gp-field gp-col-2">
+          <label>Cuenta corriente fija (domiciliación)</label>
+          <select name="cuenta_corriente_id" id="gp_cuenta">
+            <option value="">— sin asociar —</option>
+            {% for cta in cuentas %}<option value="{{ cta.id }}">{{ cta.alias }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="gp-field">
+          <label>Día de cobro</label>
+          <input type="number" name="dia_cobro" id="gp_dia" min="1" max="28" placeholder="1">
+        </div>
+        <div class="gp-field">
+          <label>Tipo</label>
+          <div class="gp-radios">
+            <label><input type="radio" name="es_ingreso" value="0" id="gp_gasto" checked> Gasto</label>
+            <label><input type="radio" name="es_ingreso" value="1" id="gp_ingreso"> Ingreso</label>
+          </div>
+        </div>
+        <div class="gp-field">
+          <label>Reparto (pareja)</label>
+          <select name="tipo_reparto" id="gp_reparto">
+            <option value="">— sin definir —</option>
+            <option value="50_50">50 / 50</option>
+            <option value="proporcional">Proporcional a ingresos</option>
+            <option value="alba_100">Paga Alba 100%</option>
+            <option value="franco_100">Paga Franco 100%</option>
+          </select>
+        </div>
+        <div class="gp-field">
+          <label>Margen tolerancia (%)</label>
+          <input type="number" name="margen_tolerancia" id="gp_margen" step="1" min="0" placeholder="10">
+        </div>
+        <div class="gp-field gp-checks">
+          <label title="Avisar en el panel de tesorería antes del cobro">
+            <input type="checkbox" name="alerta_vencimiento" value="1" id="gp_alerta"> 🔔 Avisar antes del cobro
+          </label>
+        </div>
+        <div class="gp-field gp-checks" id="gp_devengo_wrap" style="display:none;">
+          <label title="El dinero entra este mes pero cuenta como presupuesto del mes siguiente (devengo)">
+            <input type="checkbox" name="imputar_mes_siguiente" value="1" id="gp_devengo"> 📅 El importe computa para el presupuesto del mes siguiente
+          </label>
+        </div>
+        <div class="gp-field gp-checks gp-ventana">
+          <label title="Para gastos que oscilan entre fin de un mes y principio del siguiente (p. ej. el alquiler)">
+            <input type="checkbox" name="ventana_flexible" value="1" id="gp_ventana_chk" onchange="gpToggleVentana()"> 🗓️ Ventana de cobro flexible (cross-month)
+          </label>
+          <div id="gp_ventana_wrap" class="gp-ventana-rango" style="display:none;">
+            <span class="muted small">Suele caer entre el día</span>
+            <input type="number" name="dia_inicio_ventana" id="gp_dia_ini" min="1" max="31" placeholder="28" class="gp-ventana-num">
+            <span class="muted small">del mes anterior y el día</span>
+            <input type="number" name="dia_fin_ventana" id="gp_dia_fin" min="1" max="31" placeholder="5" class="gp-ventana-num">
+            <span class="muted small">del mes vigente.</span>
+          </div>
+        </div>
+      </div>
+
+      {# ---- Selector de año + rejilla de meses ---- #}
+      <div class="gp-matriz-head">
+        <div>
+          <label class="gp-matriz-label">Importe por mes</label>
+          <span class="muted small">Pon el importe de cada mes (0 = no se paga). Cambia de año para otra cuadrícula.</span>
+        </div>
+        <div class="gp-anio-wrap">
+          <label>Año</label>
+          <select id="gp_anio" onchange="gpCambiarAnio()">
+            {% for y in years %}<option value="{{ y }}" {% if y == anio_actual %}selected{% endif %}>{{ y }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="gp-meses-grid">
+        {% for mes in MESES %}
+        <div class="gp-mes">
+          <label>{{ mes }}</label>
+          <input type="number" step="0.01" min="0" class="gp-mes-input" data-month="{{ loop.index0 }}" placeholder="0">
+        </div>
+        {% endfor %}
+      </div>
+      <div class="gp-meses-tools">
+        <input type="number" step="0.01" min="0" id="gp_fill_value" class="gp-fill-input" placeholder="Importe…">
+        <button type="button" class="btn btn-ghost btn-sm" onclick="gpRellenarTodos()">Aplicar a todos los meses</button>
+        <span id="gp_anio_total" class="gp-anio-total muted"></span>
+      </div>
+
+      <div class="gp-modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="gpCerrar()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  const SUBTAGS_POR_PARENT = {{ subtags_por_parent|tojson }};
+  // Marcador numérico: url_for puede devolver cualquiera de las 2 rutas del
+  // endpoint; sustituimos el id placeholder sea cual sea la ruta resultante.
+  const MATRIZ_URL_TPL = "{{ url_for('forecast.gastos_programados_matriz', gp_id=987654321) }}";
+  function gpMatrizURL(id) { return MATRIZ_URL_TPL.replace('987654321', String(id)); }
+  let gpGrids = {};      // {year: [12]}
+  let gpYearActual = null;
+
+  function gpInputs() { return Array.from(document.querySelectorAll('.gp-mes-input')); }
+
+  function gpActualizarSubtags(preselect) {
+    const tagSel = document.getElementById('gp_tag');
+    const subSel = document.getElementById('gp_subtag');
+    subSel.innerHTML = '<option value="">— ninguno —</option>';
+    const parentId = parseInt(tagSel.value, 10);
+    if (!parentId) { subSel.disabled = true; return; }
+    (SUBTAGS_POR_PARENT[parentId] || []).forEach(s => {
+      const o = document.createElement('option');
+      o.value = s.id; o.textContent = s.display_name;
+      if (preselect && s.id === preselect) o.selected = true;
+      subSel.appendChild(o);
+    });
+    subSel.disabled = (SUBTAGS_POR_PARENT[parentId] || []).length === 0;
+  }
+
+  function gpLeerInputs() {
+    return gpInputs().map(inp => parseFloat(inp.value) || 0);
+  }
+  function gpEscribirInputs(grid) {
+    gpInputs().forEach((inp, i) => {
+      const v = grid && grid[i] ? grid[i] : 0;
+      inp.value = v ? v : '';
+    });
+    gpActualizarTotal();
+  }
+  function gpActualizarTotal() {
+    const total = gpLeerInputs().reduce((a, b) => a + b, 0);
+    document.getElementById('gp_anio_total').textContent =
+      'Total año: ' + total.toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+  }
+
+  function gpCambiarAnio() {
+    // Guardamos la rejilla del año que dejamos y cargamos la del nuevo.
+    if (gpYearActual !== null) gpGrids[gpYearActual] = gpLeerInputs();
+    const nuevo = document.getElementById('gp_anio').value;
+    gpYearActual = nuevo;
+    gpEscribirInputs(gpGrids[nuevo] || new Array(12).fill(0));
+  }
+
+  function gpRellenarTodos() {
+    const v = parseFloat(document.getElementById('gp_fill_value').value) || 0;
+    gpInputs().forEach(inp => { inp.value = v ? v : ''; });
+    gpActualizarTotal();
+  }
+
+  // Mostrar el check de devengo solo cuando el tipo es Ingreso.
+  function gpToggleDevengo() {
+    const esIngreso = document.getElementById('gp_ingreso').checked;
+    document.getElementById('gp_devengo_wrap').style.display = esIngreso ? '' : 'none';
+    if (!esIngreso) document.getElementById('gp_devengo').checked = false;
+  }
+  document.getElementById('gp_ingreso').addEventListener('change', gpToggleDevengo);
+  document.getElementById('gp_gasto').addEventListener('change', gpToggleDevengo);
+
+  function gpToggleVentana() {
+    const on = document.getElementById('gp_ventana_chk').checked;
+    document.getElementById('gp_ventana_wrap').style.display = on ? '' : 'none';
+    if (!on) { document.getElementById('gp_dia_ini').value = ''; document.getElementById('gp_dia_fin').value = ''; }
+  }
+
+  function gpReset() {
+    document.getElementById('gp_id').value = '';
+    document.getElementById('gp_nombre').value = '';
+    document.getElementById('gp_tag').value = '';
+    gpActualizarSubtags();
+    document.getElementById('gp_cuenta').value = '';
+    document.getElementById('gp_dia').value = '';
+    document.getElementById('gp_gasto').checked = true;
+    document.getElementById('gp_reparto').value = '';
+    document.getElementById('gp_margen').value = '';
+    document.getElementById('gp_alerta').checked = false;
+    document.getElementById('gp_devengo').checked = false;
+    gpToggleDevengo();
+    document.getElementById('gp_ventana_chk').checked = false;
+    document.getElementById('gp_dia_ini').value = '';
+    document.getElementById('gp_dia_fin').value = '';
+    gpToggleVentana();
+    document.getElementById('gp_fill_value').value = '';
+    gpGrids = {};
+    gpYearActual = document.getElementById('gp_anio').value;
+    gpEscribirInputs(new Array(12).fill(0));
+  }
+
+  function gpAbrir(gpId) {
+    gpReset();
+    const ov = document.getElementById('gpModal');
+    const titulo = document.getElementById('gpModalTitulo');
+    document.getElementById('gpAutoHint').hidden = true;
+    ov.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (!gpId) {
+      titulo.textContent = 'Programar concepto recurrente';
+      document.getElementById('gp_nombre').focus();
+      return;
+    }
+    titulo.textContent = 'Configurar concepto programado';
+    fetch(gpMatrizURL(gpId))
+      .then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(data => {
+        const m = data.meta || {};
+        document.getElementById('gpAutoHint').hidden = !m.autopopulado;
+
+        // ----- Campos de texto / selects -----
+        document.getElementById('gp_id').value = gpId;
+        document.getElementById('gp_nombre').value = m.nombre || '';
+        const tagSel = document.getElementById('gp_tag');
+        tagSel.value = m.tag_id != null ? String(m.tag_id) : '';
+        // Recargar subtags dinámicos y preseleccionar el subtag heredado.
+        gpActualizarSubtags(m.subtag_id || null);
+        document.getElementById('gp_subtag').value = m.subtag_id != null ? String(m.subtag_id) : '';
+        document.getElementById('gp_cuenta').value = m.cuenta_corriente_id != null ? String(m.cuenta_corriente_id) : '';
+        document.getElementById('gp_dia').value = m.dia_cobro || '';
+        document.getElementById('gp_reparto').value = m.tipo_reparto || '';
+        document.getElementById('gp_margen').value = (m.margen_tolerancia != null ? m.margen_tolerancia : '');
+        document.getElementById('gp_alerta').checked = !!m.alerta_vencimiento;
+
+        // ----- Radio buttons (tipo) -----
+        document.getElementById('gp_ingreso').checked = !!m.es_ingreso;
+        document.getElementById('gp_gasto').checked = !m.es_ingreso;
+        document.getElementById('gp_devengo').checked = !!m.imputar_mes_siguiente;
+        gpToggleDevengo();
+        const tieneVentana = m.dia_inicio_ventana != null && m.dia_fin_ventana != null;
+        document.getElementById('gp_ventana_chk').checked = tieneVentana;
+        document.getElementById('gp_dia_ini').value = m.dia_inicio_ventana != null ? m.dia_inicio_ventana : '';
+        document.getElementById('gp_dia_fin').value = m.dia_fin_ventana != null ? m.dia_fin_ventana : '';
+        gpToggleVentana();
+
+        // ----- Matriz de importes (todos los años) -----
+        gpGrids = {};
+        Object.keys(data.anios || {}).forEach(y => { gpGrids[y] = data.anios[y]; });
+        const sel = document.getElementById('gp_anio');
+        const conDatos = Object.keys(gpGrids).sort();
+        const target = conDatos.length ? conDatos[0] : sel.value;
+        if (![...sel.options].some(o => o.value === String(target))) {
+          const opt = document.createElement('option'); opt.value = target; opt.textContent = target; sel.appendChild(opt);
+        }
+        sel.value = String(target);
+        gpYearActual = String(target);
+        // Inyectar mes a mes el importe (0 incluido como '0').
+        const grid = gpGrids[target] || new Array(12).fill(0);
+        gpInputs().forEach((inp, i) => { inp.value = (grid[i] != null ? grid[i] : 0); });
+        gpActualizarTotal();
+      })
+      .catch(err => {
+        alert('No se pudieron cargar los datos del concepto (' + err.message + ').');
+        gpCerrar();
+      });
+  }
+
+  function gpCerrar() {
+    document.getElementById('gpModal').hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  const DUP_URL = "{{ url_for('forecast.gastos_programados_duplicar', gp_id=0) }}";
+  function gpDuplicar(gpId) {
+    fetch(DUP_URL.replace('/0/', '/' + gpId + '/'), {method: 'POST'})
+      .then(r => r.json())
+      .then(data => {
+        if (data.ok) {
+          window.location.reload();
+        } else {
+          alert(data.error || 'No se pudo duplicar.');
+        }
+      })
+      .catch(() => alert('No se pudo duplicar.'));
+  }
+
+  // Recalcular total al teclear.
+  document.addEventListener('input', e => {
+    if (e.target.classList.contains('gp-mes-input')) gpActualizarTotal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !document.getElementById('gpModal').hidden) gpCerrar();
+  });
+
+  // Al enviar: consolidamos la rejilla visible en gpGrids y serializamos.
+  document.getElementById('gpForm').addEventListener('submit', e => {
+    if (gpYearActual !== null) gpGrids[gpYearActual] = gpLeerInputs();
+    // Eliminamos años totalmente vacíos para no guardar ruido.
+    const limpio = {};
+    Object.keys(gpGrids).forEach(y => {
+      if ((gpGrids[y] || []).some(v => v > 0)) limpio[y] = gpGrids[y];
+    });
+    document.getElementById('gp_matriz').value = JSON.stringify(limpio);
+  });
+
+  /* ---------- Buscador dinámico + ordenación de la tabla (client-side) ---------- */
+  function gpFiltrar() {
+    const q = (document.getElementById('gpSearch').value || '').trim().toLowerCase();
+    const filas = document.querySelectorAll('#gpTable tbody tr.gp-row');
+    let visibles = 0;
+    filas.forEach(tr => {
+      const nombre = (tr.dataset.nombre || '').toLowerCase();
+      const match = !q || nombre.includes(q);
+      tr.style.display = match ? '' : 'none';
+      if (match) visibles++;
+    });
+    const cnt = document.getElementById('gpCount');
+    if (cnt) cnt.textContent = q ? `${visibles} resultado(s)` : '';
+  }
+
+  let _gpSort = { col: null, dir: 1 };
+  function gpSort(th) {
+    const col = th.dataset.sort;
+    _gpSort.dir = (_gpSort.col === col) ? -_gpSort.dir : 1;
+    _gpSort.col = col;
+    const tbody = document.querySelector('#gpTable tbody');
+    const filas = [...tbody.querySelectorAll('tr.gp-row')];
+    const num = col === 'importe';
+    filas.sort((a, b) => {
+      let va = a.dataset[col] || '', vb = b.dataset[col] || '';
+      if (num) { va = parseFloat(va) || 0; vb = parseFloat(vb) || 0; return (va - vb) * _gpSort.dir; }
+      return va.localeCompare(vb, 'es', { sensitivity: 'base' }) * _gpSort.dir;
+    });
+    filas.forEach(tr => tbody.appendChild(tr));
+    // indicador visual en las cabeceras
+    document.querySelectorAll('#gpTable th.gp-sortable .gp-sort-ind').forEach(s => s.textContent = '');
+    const ind = th.querySelector('.gp-sort-ind');
+    if (ind) ind.textContent = _gpSort.dir === 1 ? '▲' : '▼';
+  }
+</script>
+{% endblock %}

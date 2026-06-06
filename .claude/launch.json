@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ALFA Tesoreria",
+      "runtimeExecutable": "/Users/franco/Desktop/ALFA-Tesoreria/.venv/bin/python",
+      "runtimeArgs": ["-m", "flask", "run", "--host", "127.0.0.1", "--port", "5050"],
+      "port": 5050
+    }
+  ]
+}

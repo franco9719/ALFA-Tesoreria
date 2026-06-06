@@ -1,0 +1,40 @@
+# Entorno virtual (específico de cada SO/arquitectura: NO migrar entre Mac/Windows)
+.venv/
+venv/
+env/
+
+# Cachés de Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/
+
+# ============================================================================
+# PRODUCCIÓN · datos que NUNCA viajan por git
+# ----------------------------------------------------------------------------
+# La base de datos NO se versiona: cada entorno tiene la suya (en tu Mac, una de
+# pruebas; en el servidor, la REAL con tus finanzas). Si `data/` estuviera en
+# git, un `git pull` en producción podría sobrescribir/romper tu BD real.
+# El servidor crea su BD con `init_db()` y la conserva entre despliegues.
+data/
+*.db
+*.db-journal
+*.db-wal
+
+# Copias de seguridad del script de deploy
+backups/
+
+# Subidas / temporales (extractos importados, exportaciones)
+uploads/
+
+# Secretos y entorno (SECRET_KEY, credenciales). El .env.example SÍ se sube.
+.env
+.env.*
+!.env.example

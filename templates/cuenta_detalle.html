@@ -1,0 +1,1081 @@
+{% extends "base.html" %}
+
+{% block title %}{{ cuenta.alias }} · ALFA{% endblock %}
+
+{% block content %}
+<div class="detalle-header">
+  <a href="{{ url_for('cuentas.cuentas_view') }}" class="back-btn" title="Volver">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>
+    </svg>
+  </a>
+  <div class="detalle-bank-avatar" style="background: {{ cuenta.banco_color or '#64748b' }}">
+    {{ cuenta.banco_initial or cuenta.banco_display[0] }}
+  </div>
+  <h1 class="detalle-title">{{ cuenta.alias }}</h1>
+
+  <div class="detalle-actions">
+    {# ----- Ojo: ocultar importes ----- #}
+    <button class="btn-icon" id="btn-eye" title="Ocultar/mostrar importes" onclick="toggleAmounts()">
+      <svg id="eye-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      <svg id="eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+    </button>
+
+    {# ----- Embudo: toggle filtros ----- #}
+    <button class="btn-icon" id="btn-funnel" title="Mostrar/ocultar filtros" onclick="toggleFilters()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+    </button>
+
+    {# ----- 3 puntos: dropdown ----- #}
+    <div class="dropdown">
+      <button class="btn-icon" onclick="toggleDropdown(event)" title="Más opciones">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+      </button>
+      <div class="dropdown-menu" id="dropdown-menu">
+        <button class="dropdown-item"
+                hx-get="{{ url_for('cuentas.cuenta_editar_form', cuenta_id=cuenta.id) }}"
+                hx-target="#modal-root" hx-swap="innerHTML"
+                onclick="closeDropdown()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+          Editar información de cuenta
+        </button>
+        <button class="dropdown-item"
+                hx-get="{{ url_for('cuentas.cuenta_importar_form', cuenta_id=cuenta.id) }}"
+                hx-target="#modal-root" hx-swap="innerHTML"
+                onclick="closeDropdown()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Importar movimientos
+        </button>
+        <a class="dropdown-item" href="{{ url_for('cuentas.cuenta_descargar', cuenta_id=cuenta.id) }}"
+           onclick="closeDropdown()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Descargar extracto de movimientos
+        </a>
+        <div class="dropdown-divider"></div>
+        <button class="dropdown-item danger" onclick="confirmarEliminarCuenta('{{ cuenta.alias|e }}', {{ cuenta.id }})">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          Eliminar cuenta
+        </button>
+      </div>
+    </div>
+
+    <button class="btn btn-primary">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      Sincronizar
+    </button>
+  </div>
+</div>
+
+<div class="detalle-meta">
+  <div class="detalle-saldo">
+    <div class="saldo-label">Saldo</div>
+    <div class="saldo-update">
+      {% if saldo_es_oficial %}Según último movimiento del banco{% else %}Saldo inicial (sin movimientos){% endif %}
+    </div>
+    <div class="saldo-amount"><span class="amount">{{ saldo_actual | eur }}</span></div>
+  </div>
+  <div class="detalle-iban">
+    {% if cuenta.iban_full %}
+      <div class="iban-row">{{ cuenta.iban_full }}</div>
+    {% endif %}
+    {% if cuenta.tarjeta_last4 %}
+      <div class="iban-row">Tarjeta: **** **** **** {{ cuenta.tarjeta_last4 }}</div>
+    {% endif %}
+    <div class="iban-row muted">Titular: {{ cuenta.owner_display }} · {{ cuenta.banco_display }}</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active">Extracto de movimientos</div>
+</div>
+
+{# ----- Barra de filtros (toggleable con el embudo) ----- #}
+<form id="filtros-bar" class="filtros-bar" method="get">
+  {# Mantener orden/dirección activos al re-filtrar #}
+  <input type="hidden" name="orden" value="{{ filtros.orden }}">
+  <input type="hidden" name="dir" value="{{ filtros.dir }}">
+  <div class="search-input-wrap">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" name="buscar" class="search-input"
+           placeholder="Buscar… (varios términos separados por comas)"
+           title="Puedes buscar varios textos a la vez separándolos por comas. Ej: macdonals, mc, macauto"
+           value="{{ filtros.buscar }}">
+    <button type="submit" class="search-go" title="Buscar">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+  </div>
+  <label class="chip-toggle {% if filtros.solo_sugeridos %}on{% endif %}" title="Movimientos con tag sugerido por el sistema, pendientes de aprobar">
+    <input type="checkbox" name="solo_sugeridos" value="1"
+           {% if filtros.solo_sugeridos %}checked{% endif %}
+           onchange="var p=this.form.querySelector('[name=pendientes]'); if(p) p.checked=false; this.form.submit()">
+    <span class="chip-dot">?</span> Sugerencias
+  </label>
+  <label class="chip-toggle pend {% if filtros.pendientes %}on{% endif %}" title="Movimientos sin etiqueta, pendientes de asignar tag">
+    <input type="checkbox" name="pendientes" value="1"
+           {% if filtros.pendientes %}checked{% endif %}
+           onchange="var s=this.form.querySelector('[name=solo_sugeridos]'); if(s) s.checked=false; this.form.submit()">
+    <span class="chip-dot pend">⧗</span> Tags pendientes
+  </label>
+  <a class="chip-toggle dup {% if filtros.ver_duplicados %}on{% endif %}"
+     title="Aísla y empareja los movimientos que podrían estar duplicados"
+     href="{% if filtros.ver_duplicados %}{{ url_for('cuentas.cuenta_detalle', cuenta_id=cuenta.id) }}{% else %}{{ url_for('cuentas.cuenta_detalle', cuenta_id=cuenta.id, ver='duplicados') }}{% endif %}">
+    <span class="chip-dot dup">⚠</span> {% if filtros.ver_duplicados %}Salir de Duplicados{% else %}Duplicados{% endif %}
+  </a>
+  <button type="button" class="chip-toggle reanalizar" onclick="reanalizarCuenta({{ cuenta.id }})"
+          title="Reanaliza los movimientos sin etiqueta de esta cuenta con el conocimiento actual">
+    <span class="chip-dot rean">🧠</span> Revisar Sugerencias
+  </button>
+  <select name="tipo" class="form-select compact" onchange="this.form.submit()">
+    <option value="todos" {% if filtros.tipo == 'todos' %}selected{% endif %}>Todos</option>
+    <option value="ingresos" {% if filtros.tipo == 'ingresos' %}selected{% endif %}>Solo ingresos</option>
+    <option value="gastos" {% if filtros.tipo == 'gastos' %}selected{% endif %}>Solo gastos</option>
+  </select>
+  {# ----- Filtro Tag (parent) ----- #}
+  <select name="tag_id" class="form-select compact" onchange="onTagFiltroChange(this)">
+    <option value="">Cualquier tag</option>
+    <option value="sin_tag" {% if filtros.tag_id == 'sin_tag' %}selected{% endif %}>· Sin tag ·</option>
+    {% for t in tags_padres %}
+    <option value="{{ t.id }}" {% if filtros.tag_id == t.id|string %}selected{% endif %}>{{ t.display_name }}</option>
+    {% endfor %}
+  </select>
+
+  {# ----- Filtro Sub Tag (filtrado por el tag activo) ----- #}
+  {% set tag_int = filtros.tag_id|int if filtros.tag_id and filtros.tag_id != 'sin_tag' else 0 %}
+  {% set subs_disponibles = subtags_por_parent.get(tag_int, []) %}
+  <select name="subtag_id" class="form-select compact"
+          onchange="this.form.submit()"
+          {% if not subs_disponibles %}disabled title="Selecciona primero un Tag con sub tags"{% endif %}>
+    <option value="">Cualquier sub tag</option>
+    {% if subs_disponibles %}
+      <option value="sin_subtag" {% if filtros.subtag_id == 'sin_subtag' %}selected{% endif %}>· Sin sub tag ·</option>
+      {% for s in subs_disponibles %}
+      <option value="{{ s.id }}" {% if filtros.subtag_id == s.id|string %}selected{% endif %}>{{ s.display_name }}</option>
+      {% endfor %}
+    {% endif %}
+  </select>
+  <select name="rango" class="form-select compact" onchange="onRangoChange(this)">
+    <option value="all"           {% if filtros.rango == 'all' %}selected{% endif %}>Todo el historial</option>
+    <option value="hoy"           {% if filtros.rango == 'hoy' %}selected{% endif %}>Hoy</option>
+    <option value="ayer"          {% if filtros.rango == 'ayer' %}selected{% endif %}>Ayer</option>
+    <option value="7d"            {% if filtros.rango == '7d' %}selected{% endif %}>Últimos 7 días</option>
+    <option value="mes_actual"    {% if filtros.rango == 'mes_actual' %}selected{% endif %}>Mes actual</option>
+    <option value="mes_anterior"  {% if filtros.rango == 'mes_anterior' %}selected{% endif %}>Mes anterior</option>
+    <option value="trim_actual"   {% if filtros.rango == 'trim_actual' %}selected{% endif %}>Trimestre actual</option>
+    <option value="trim_anterior" {% if filtros.rango == 'trim_anterior' %}selected{% endif %}>Trimestre anterior</option>
+    <option value="anio_actual"   {% if filtros.rango == 'anio_actual' %}selected{% endif %}>Año actual</option>
+    <option value="anio_anterior" {% if filtros.rango == 'anio_anterior' %}selected{% endif %}>Año anterior</option>
+    <option value="3m"            {% if filtros.rango == '3m' %}selected{% endif %}>Últimos 3 meses</option>
+    <option value="6m"            {% if filtros.rango == '6m' %}selected{% endif %}>Últimos 6 meses</option>
+    <option value="12m"           {% if filtros.rango == '12m' %}selected{% endif %}>Últimos 12 meses</option>
+    <option value="personalizado" {% if filtros.rango == 'personalizado' %}selected{% endif %}>Personalizado…</option>
+  </select>
+  <div id="rango-custom" class="rango-custom" style="{% if filtros.rango != 'personalizado' %}display:none{% endif %}">
+    <input type="date" name="desde" class="form-select compact"
+           value="{{ filtros.desde }}"
+           {% if rango_fechas.min %}min="{{ rango_fechas.min }}"{% endif %}
+           {% if rango_fechas.max %}max="{{ rango_fechas.max }}"{% endif %}>
+    <span class="rango-sep">→</span>
+    <input type="date" name="hasta" class="form-select compact"
+           value="{{ filtros.hasta }}"
+           {% if rango_fechas.min %}min="{{ rango_fechas.min }}"{% endif %}
+           {% if rango_fechas.max %}max="{{ rango_fechas.max }}"{% endif %}>
+    <button type="submit" class="btn btn-primary compact">Aplicar</button>
+  </div>
+</form>
+
+{% if rango_fechas.min and rango_fechas.max %}
+<div class="rango-hint">
+  Periodo disponible: <b>{{ rango_fechas.min[8:10] }}/{{ rango_fechas.min[5:7] }}/{{ rango_fechas.min[0:4] }}</b>
+  → <b>{{ rango_fechas.max[8:10] }}/{{ rango_fechas.max[5:7] }}/{{ rango_fechas.max[0:4] }}</b>
+  · {{ resumen.n_tx }} movimientos en total
+</div>
+{% endif %}
+
+<div class="detalle-grid">
+  <div class="movs-card">
+    {% if movimientos %}
+    {# Barra de acciones de selección (visible cuando hay items seleccionados) #}
+    <div class="selection-bar" id="selection-bar">
+      <label class="select-all-wrap">
+        <input type="checkbox" id="select-all" onchange="toggleSelectAll(this)">
+        <span id="selection-count">0 seleccionados</span>
+      </label>
+      <button class="btn btn-success" id="btn-autorizar-sel" onclick="autorizarSeleccionados({{ cuenta.id }})" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        Autorizar seleccionados
+      </button>
+      <button class="btn btn-primary" id="btn-etiquetar-sel" onclick="abrirEtiquetadoMasivo()" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        Etiquetar seleccionados
+      </button>
+      <button class="btn btn-danger" id="btn-eliminar-sel" onclick="eliminarSeleccionados({{ cuenta.id }})" disabled>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        Eliminar seleccionados
+      </button>
+    </div>
+    {# Barra de revisión de posibles duplicados (acciones masivas seguras) #}
+    {% if n_sospechosos and n_sospechosos > 0 %}
+    <div class="duplicados-bar">
+      <div class="duplicados-bar-txt">
+        ⚠️ <b>{{ n_sospechosos }}</b> posible(s) duplicado(s) detectado(s) al importar.
+        {% if not filtros.ver_duplicados %}
+          <a href="{{ url_for('cuentas.cuenta_detalle', cuenta_id=cuenta.id, ver='duplicados') }}">Ver emparejados →</a>
+        {% endif %}
+      </div>
+      <div class="duplicados-bar-acciones">
+        <button class="btn btn-ghost compact" onclick="aprobarDuplicadosTodos({{ cuenta.id }})"
+                title="No son duplicados: conservar todos">
+          ✓ Conservar todos
+        </button>
+        <button class="btn btn-danger compact" onclick="eliminarDuplicadosTodos({{ cuenta.id }}, {{ n_sospechosos }})"
+                title="Eliminar los movimientos duplicados (conserva los originales)">
+          🗑 Eliminar los {{ n_sospechosos }} duplicados
+        </button>
+      </div>
+    </div>
+    {% endif %}
+    {# Aviso si hay sugerencias pendientes #}
+    {% set pendientes = movimientos | selectattr('tag_status', 'equalto', 'sugerido') | list | length %}
+    {% if pendientes > 0 %}
+    <div class="sugerencias-bar">
+      <div>
+        <b>{{ pendientes }} tag(s) sugerido(s)</b> pendiente(s) de aprobación en este filtro.
+      </div>
+      <button class="btn btn-primary compact" onclick="aprobarTodas({{ cuenta.id }})">
+        Aprobar todas en esta cuenta
+      </button>
+    </div>
+    {% endif %}
+    {# ----- Macro: cabecera ordenable (clic alterna asc/desc) ----- #}
+    {% macro th_orden(col, label) %}
+      {%- set activo = (filtros.orden == col) -%}
+      {%- set nueva_dir = ('desc' if (activo and filtros.dir == 'asc') else 'asc') -%}
+      <a class="orden-link {% if activo %}activo{% endif %}"
+         href="{{ url_for('cuentas.cuenta_detalle', cuenta_id=cuenta.id,
+                          buscar=filtros.buscar or none, rango=filtros.rango,
+                          tipo=filtros.tipo, tag_id=filtros.tag_id or none,
+                          subtag_id=filtros.subtag_id or none,
+                          desde=filtros.desde or none, hasta=filtros.hasta or none,
+                          solo_sugeridos='1' if filtros.solo_sugeridos else none,
+                          pendientes='1' if filtros.pendientes else none,
+                          orden=col, dir=nueva_dir) }}">
+        {{ label }}
+        <span class="orden-arrow">{% if activo %}{{ '▲' if filtros.dir == 'asc' else '▼' }}{% else %}↕{% endif %}</span>
+      </a>
+    {% endmacro %}
+    <table class="movs-table">
+      <thead>
+        <tr>
+          <th class="col-check"></th>
+          <th>{{ th_orden('descripcion', 'Descripción') }} <span class="th-sep">·</span> {{ th_orden('fecha', 'Fecha') }}</th>
+          <th>{{ th_orden('tags', 'Tag') }}</th>
+          <th>Sub Tag</th>
+          <th class="col-aprobar">Aprobar</th>
+          <th class="right">{{ th_orden('cantidad', 'Cantidad / Saldo') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in movimientos %}
+        <tr id="mov-row-{{ m.id }}" class="{% if m.es_sospechoso %}mov-sospechoso{% elif m.es_par_dudoso %}mov-par-original{% endif %} {% if m.tiene_hijos %}mov-parent{% elif m.split_de %}mov-child{% endif %}">
+          <td class="col-check">
+            <input type="checkbox" class="tx-check" value="{{ m.id }}" onchange="updateSelectionState()">
+          </td>
+          <td>
+            <div class="mov-row">
+              <div class="mov-arrow {% if m.es_ingreso %}in{% else %}out{% endif %}">
+                {% if m.es_ingreso %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                {% else %}
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="17" y1="7" x2="7" y2="17"/><polyline points="17 17 7 17 7 7"/></svg>
+                {% endif %}
+              </div>
+              <div>
+                <div class="mov-concepto">
+                  {% if m.split_de %}<span class="mov-tree">↳</span>{% endif %}
+                  {% if m.tiene_hijos %}<span class="mov-folder" title="Movimiento desglosado">📂</span>{% endif %}
+                  {% if m.es_par_dudoso and not m.es_sospechoso %}<span class="rol-dup orig">Original</span>{% elif m.es_sospechoso %}<span class="rol-dup nuevo">Nuevo</span>{% endif %}
+                  {{ m.concepto }}
+                  {% if m.tiene_hijos %}<span class="badge-split" title="Recibo agrupado desglosado en sub-movimientos">desglosado</span>{% endif %}
+                  {% if m.es_sospechoso %}<span class="badge-dup" title="Coincide con otro movimiento del histórico">⚠️ ¿Duplicado?</span>{% endif %}
+                </div>
+                <div class="mov-fecha">
+                  {{ m.fecha_operacion[8:10] }}/{{ m.fecha_operacion[5:7] }}/{{ m.fecha_operacion[0:4] }}
+                  {% if m.es_sospechoso or m.es_par_dudoso %}
+                  <span class="mov-dup-actions">
+                    {% if m.es_sospechoso %}<button type="button" class="btn-dup-mini ok" onclick="dupAccion(event, {{ m.id }}, 'aprobar')">✓ No es duplicado</button>{% endif %}
+                    <button type="button" class="btn-dup-mini del" onclick="dupAccion(event, {{ m.id }}, 'eliminar')">🗑 Es duplicado</button>
+                  </span>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="tag-cell" data-tx-id="{{ m.id }}">
+              {% if m.tag_id %}
+                <button class="tag-chip {% if m.tag_status == 'sugerido' %}sugerido{% endif %}"
+                        style="background:{{ m.tag_color or '#94a3b8' }}20; color:{{ m.tag_color or '#475569' }}; border-color:{{ m.tag_color or '#94a3b8' }}{% if m.tag_status == 'sugerido' %}90{% else %}40{% endif %};"
+                        onclick="openTagPicker(event, {{ m.id }}, {{ m.tag_id }})"
+                        title="{% if m.tag_status == 'sugerido' %}Sugerencia automática — pendiente de aprobación{% else %}Tag aprobado{% endif %}">
+                  <span class="tag-dot" style="background:{{ m.tag_color or '#94a3b8' }}"></span>
+                  {{ m.tag_display }}
+                  {% if m.tag_status == 'sugerido' %}<span class="tag-badge">?</span>{% endif %}
+                </button>
+              {% else %}
+                <button class="tag-chip empty" onclick="openTagPicker(event, {{ m.id }}, null)">+ Asignar tag</button>
+              {% endif %}
+            </div>
+          </td>
+          <td>
+            {# ----- Sub Tag: solo activo si hay tag padre ----- #}
+            <div class="subtag-cell" data-tx-id="{{ m.id }}">
+              {% if m.subtag_id %}
+                <button class="tag-chip subtag {% if m.tag_status == 'sugerido' %}sugerido{% endif %}"
+                        style="background:{{ m.subtag_color or m.tag_color or '#94a3b8' }}15; color:{{ m.subtag_color or m.tag_color or '#475569' }}; border-color:{{ m.subtag_color or m.tag_color or '#94a3b8' }}40;"
+                        onclick="openSubtagPicker(event, {{ m.id }}, {{ m.tag_id or 'null' }}, {{ m.subtag_id }})"
+                        title="Sub tag: click para cambiar">
+                  {{ m.subtag_display }}
+                </button>
+              {% elif m.tag_id %}
+                <button class="tag-chip empty subtag"
+                        onclick="openSubtagPicker(event, {{ m.id }}, {{ m.tag_id }}, null)">+ Sub tag</button>
+              {% else %}
+                <span class="muted small">—</span>
+              {% endif %}
+            </div>
+          </td>
+          <td class="col-aprobar">
+            {% if m.tag_status == 'sugerido' %}
+            {% set falta_sub = (not m.subtag_id) and subtags_por_parent.get(m.tag_id) %}
+            <div class="aprobar-controls">
+              {% if falta_sub %}
+              <button class="btn-aprobar yes" disabled title="Asigna un sub tag para poder aprobar">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              {% else %}
+              <button class="btn-aprobar yes" onclick="aprobarTag({{ m.id }})" title="Aprobar sugerencia">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              </button>
+              {% endif %}
+              <button class="btn-aprobar no" onclick="rechazarTag({{ m.id }})" title="Rechazar sugerencia">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            {% if falta_sub %}<div class="falta-sub-hint" title="Elige un sub tag en la columna Sub Tag">⚠ falta sub tag</div>{% endif %}
+            {% elif m.tag_status == 'aprobado' %}
+            <span class="aprobar-done" title="Tag aprobado">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+            </span>
+            {% else %}
+              <span class="muted small">—</span>
+            {% endif %}
+          </td>
+          <td class="right">
+            <div class="mov-importe {% if m.es_ingreso %}in{% else %}out{% endif %}">
+              <span class="amount">{% if m.es_ingreso %}+{% endif %}{{ m.importe | eur }}</span>
+              {% if not m.tiene_hijos and not m.split_de %}
+              <button type="button" class="mov-split-btn" title="Desglosar este recibo agrupado en varias líneas"
+                      data-id="{{ m.id }}" data-importe="{{ m.importe }}" data-concepto="{{ m.concepto }}"
+                      onclick="abrirDesglose(this)">✂️</button>
+              {% elif m.tiene_hijos %}
+              <button type="button" class="mov-split-btn undo" title="Deshacer desglose: borra las líneas y deja el movimiento original con un único tag"
+                      data-id="{{ m.id }}" data-concepto="{{ m.concepto }}"
+                      onclick="deshacerDesglose(this)">↩︎</button>
+              {% endif %}
+            </div>
+            {% if m.saldo_post is not none %}
+              <div class="mov-saldo"><span class="amount">{{ m.saldo_post | eur }}</span></div>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">📭</div>
+      <div class="empty-state-title">Sin movimientos todavía</div>
+      <div>Pulsa el menú <b>⋮</b> arriba a la derecha → "Importar movimientos" para subir un extracto.</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="analisis-card">
+    <div class="analisis-header">
+      <div>
+        <div class="analisis-title">Análisis de gastos</div>
+        <div class="analisis-sub">
+          Top categorías por importe ·
+          <b class="amount">{{ analisis.total_gastos | eur }}</b> en gastos
+        </div>
+      </div>
+    </div>
+
+    {# Banner del filtro activo #}
+    {% if filtros.tag_id %}
+    <a href="{{ url_quitar_filtro }}" class="filtro-activo-banner" title="Quitar filtro y ver todos los movimientos">
+      <span class="filtro-activo-label">
+        Filtrando por <b>{{ tag_filtro_display or filtros.tag_id }}</b>
+      </span>
+      <span class="filtro-activo-x">✕ Quitar filtro</span>
+    </a>
+    {% endif %}
+
+    {# Buckets ordenados por importe DESC #}
+    {% if analisis.buckets %}
+    <div class="buckets">
+      {% for b in analisis.buckets %}
+      <a href="{{ b.url }}"
+         class="bucket-row {% if b.is_active %}active{% endif %} {% if b.tag_id is none %}sin-tag{% endif %}"
+         title="Click para filtrar por {{ b.tag_display }}">
+        <div class="bucket-top">
+          <span class="bucket-dot" style="background:{{ b.tag_color }}"></span>
+          <span class="bucket-name">{{ b.tag_display }}</span>
+          <span class="bucket-amount amount">{{ b.total_gasto | eur }}</span>
+        </div>
+        <div class="bucket-bar">
+          <div class="bucket-fill"
+               style="width:{{ b.pct_de_gastos }}%; background:{{ b.tag_color }};">
+          </div>
+        </div>
+        <div class="bucket-meta">
+          <span>{{ "%.1f"|format(b.pct_de_gastos) }}% gastos</span>
+          <span class="dot-sep">·</span>
+          <span>{{ "%.1f"|format(b.pct_de_ingresos) }}% ingresos</span>
+          <span class="dot-sep">·</span>
+          <span>{{ b.n_movimientos }} mov</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state" style="padding:1.5rem 0">
+      <div class="empty-state-icon" style="font-size:1.4rem">📊</div>
+      <div class="empty-state-title">Sin gastos en este periodo</div>
+    </div>
+    {% endif %}
+
+    <div class="analisis-footer">
+      <div class="footer-row">
+        <span>Total ingresos</span>
+        <b class="amount">{{ analisis.total_ingresos | eur }}</b>
+      </div>
+      <div class="footer-row">
+        <span>Total gastos</span>
+        <b class="amount">{{ analisis.total_gastos | eur }}</b>
+      </div>
+      {% if analisis.total_ingresos > 0 %}
+      <div class="footer-row ratio">
+        <span>Consumo de ingresos</span>
+        <b>{{ "%.0f"|format(analisis.ratio_gasto_ingreso) }}%</b>
+      </div>
+      {% endif %}
+      <div class="footer-row saldo">
+        <span>Saldo actual</span>
+        <b class="amount">{{ saldo_actual | eur }}</b>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+  // ----- Toggle importes -----
+  function toggleAmounts() {
+    document.body.classList.toggle('hide-amounts');
+    const hidden = document.body.classList.contains('hide-amounts');
+    document.getElementById('eye-on').style.display  = hidden ? 'none' : '';
+    document.getElementById('eye-off').style.display = hidden ? '' : 'none';
+    localStorage.setItem('alfa.hideAmounts', hidden ? '1' : '0');
+  }
+  if (localStorage.getItem('alfa.hideAmounts') === '1') toggleAmounts();
+
+  // ----- Toggle filtros -----
+  function toggleFilters() {
+    const bar = document.getElementById('filtros-bar');
+    const hidden = bar.style.display === 'none';
+    bar.style.display = hidden ? 'flex' : 'none';
+    localStorage.setItem('alfa.hideFilters', hidden ? '0' : '1');
+  }
+  if (localStorage.getItem('alfa.hideFilters') === '1') {
+    document.getElementById('filtros-bar').style.display = 'none';
+  }
+
+  // ----- Dropdown -----
+  function toggleDropdown(e) {
+    e.stopPropagation();
+    document.getElementById('dropdown-menu').classList.toggle('open');
+  }
+  function closeDropdown() {
+    document.getElementById('dropdown-menu').classList.remove('open');
+  }
+  document.addEventListener('click', closeDropdown);
+
+  // Submit search on Enter
+  const _searchInput = document.querySelector('.search-input');
+  if (_searchInput) _searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') e.target.form.submit();
+  });
+
+  // ----- Selección múltiple -----
+  function toggleSelectAll(cb) {
+    document.querySelectorAll('.tx-check').forEach(c => c.checked = cb.checked);
+    updateSelectionState();
+  }
+  function updateSelectionState() {
+    const checks = document.querySelectorAll('.tx-check');
+    const sel = document.querySelectorAll('.tx-check:checked');
+    const count = sel.length;
+    document.getElementById('selection-count').textContent =
+      count === 0 ? 'Selecciona movimientos…' :
+      count === 1 ? '1 seleccionado' : count + ' seleccionados';
+    document.getElementById('btn-eliminar-sel').disabled = count === 0;
+    const btnAut = document.getElementById('btn-autorizar-sel');
+    if (btnAut) btnAut.disabled = count === 0;
+    const btnTag = document.getElementById('btn-etiquetar-sel');
+    if (btnTag) btnTag.disabled = count === 0;
+    // Estado del checkbox de "seleccionar todo"
+    const all = document.getElementById('select-all');
+    all.checked = count > 0 && count === checks.length;
+    all.indeterminate = count > 0 && count < checks.length;
+  }
+  updateSelectionState();
+
+  async function eliminarSeleccionados(cuentaId) {
+    const ids = Array.from(document.querySelectorAll('.tx-check:checked')).map(c => c.value);
+    if (!ids.length) return;
+    if (!confirm(`¿Eliminar ${ids.length} movimiento(s)? Esta acción no se puede deshacer.`)) return;
+    const fd = new FormData();
+    ids.forEach(id => fd.append('ids', id));
+    const r = await fetch(`/cuentas/${cuentaId}/movimientos/eliminar`, {method: 'POST', body: fd});
+    if (r.ok) window.reloadKeepingScroll();
+    else alert('Error al eliminar');
+  }
+
+  // ----- Al cambiar el filtro Tag, limpiamos el filtro Sub Tag y recargamos
+  //       (Flask rellena las nuevas opciones según el parent elegido).
+  function onTagFiltroChange(sel) {
+    const subtagSel = sel.form.querySelector('[name="subtag_id"]');
+    if (subtagSel) subtagSel.value = '';
+    sel.form.submit();
+  }
+
+  // ----- Filtro rango: mostrar/ocultar datepickers -----
+  function onRangoChange(sel) {
+    if (sel.value === 'personalizado') {
+      document.getElementById('rango-custom').style.display = '';
+      // No submit — esperar a que el usuario rellene desde/hasta y pulse Aplicar.
+    } else {
+      document.getElementById('rango-custom').style.display = 'none';
+      sel.form.submit();
+    }
+  }
+
+  // ----- Tag picker -----
+  // TAGS_PADRES: tags de primer nivel para el picker de Tag.
+  // SUBTAGS_POR_PARENT: {parent_id: [subtag, ...]} para filtrar el picker de Sub Tag.
+  const TAGS_PADRES = {{ tags_padres|tojson }};
+  const SUBTAGS_POR_PARENT = {{ subtags_por_parent|tojson }};
+  // TAGS_DATA mantenido para compatibilidad — todos los tags.
+  const TAGS_DATA = TAGS_PADRES;
+
+  function openTagPicker(e, txId, currentTagId) {
+    e.stopPropagation();
+    closeTagPicker();
+    // Calcular posición a partir del chip que dispara el click.
+    // Usamos closest('.tag-chip') para garantizar el elemento correcto
+    // aunque el click haya caído sobre un hijo (dot, texto, badge).
+    const trigger = e.target.closest('.tag-chip');
+    const rect = trigger.getBoundingClientRect();
+
+    const picker = document.createElement('div');
+    picker.className = 'tag-picker';
+    picker.id = 'tag-picker';
+    picker.innerHTML = `
+      <input type="text" class="tag-picker-search" placeholder="Buscar tag…" oninput="filtrarTags(this.value)" />
+      <div class="tag-picker-list" id="tag-picker-list">
+        ${currentTagId ? `<button class="tag-picker-item remove" onclick="setTag(${txId}, null)">
+          <span class="tag-dot" style="background:#cbd5e0"></span> Quitar tag
+        </button><div class="tag-picker-divider"></div>` : ''}
+        ${TAGS_DATA.map(t => `
+          <button class="tag-picker-item ${currentTagId === t.id ? 'active' : ''}"
+                  data-name="${t.display_name.toLowerCase()}"
+                  onclick="setTag(${txId}, ${t.id})">
+            <span class="tag-dot" style="background:${t.color || '#94a3b8'}"></span>
+            ${t.display_name}
+          </button>
+        `).join('')}
+      </div>
+      <div class="tag-picker-divider"></div>
+      <a class="tag-picker-link" href="/tags/admin" target="_blank">
+        ⚙ Crear o gestionar tags
+      </a>
+    `;
+
+    // Lo añadimos a <body> para escapar de cualquier overflow:hidden de cards padres.
+    document.body.appendChild(picker);
+
+    // Posición: justo debajo del chip. Si no cabe en la parte inferior del
+    // viewport, lo invertimos hacia arriba (auto-flip).
+    const pickerHeight = picker.offsetHeight;
+    const pickerWidth = picker.offsetWidth;
+    const viewportH = window.innerHeight;
+    const viewportW = document.documentElement.clientWidth;
+
+    let top = rect.bottom + 4;
+    if (top + pickerHeight > viewportH - 8) {
+      // No cabe abajo → ponerlo encima del chip.
+      top = Math.max(8, rect.top - pickerHeight - 4);
+    }
+    // Si se sale por la derecha, alinear con el borde derecho del chip.
+    let left = rect.left;
+    if (left + pickerWidth > viewportW - 8) {
+      left = Math.max(8, rect.right - pickerWidth);
+    }
+
+    picker.style.position = 'fixed';
+    picker.style.top = top + 'px';
+    picker.style.left = left + 'px';
+    picker.style.zIndex = '1000';
+
+    const input = picker.querySelector('.tag-picker-search');
+    setTimeout(() => input.focus(), 0);
+    setTimeout(() => document.addEventListener('click', closeTagPicker, {once: true}), 0);
+  }
+
+  function closeTagPicker() {
+    const p = document.getElementById('tag-picker');
+    if (p) p.remove();
+  }
+
+  // ----- Sub Tag picker -----
+  // Funciona como el tag picker pero filtra por parent.
+  // Si parentId es null, no abre nada (no se puede asignar subtag sin tag).
+  function openSubtagPicker(e, txId, parentId, currentSubtagId) {
+    e.stopPropagation();
+    closeTagPicker();
+    if (parentId === null || parentId === undefined) {
+      alert('Asigna primero un Tag antes de elegir un Sub Tag.');
+      return;
+    }
+    const lista = SUBTAGS_POR_PARENT[parentId] || [];
+    if (!lista.length) {
+      // El parent no tiene subtags definidos
+      alert('Este tag no tiene sub tags disponibles. Crea uno en src/seed.py si lo necesitas.');
+      return;
+    }
+    const trigger = e.target.closest('.tag-chip');
+    const rect = trigger.getBoundingClientRect();
+
+    const picker = document.createElement('div');
+    picker.className = 'tag-picker';
+    picker.id = 'tag-picker';
+    picker.innerHTML = `
+      <input type="text" class="tag-picker-search" placeholder="Buscar sub tag…" oninput="filtrarTags(this.value)" />
+      <div class="tag-picker-list" id="tag-picker-list">
+        ${currentSubtagId ? `<button class="tag-picker-item remove" onclick="setSubtag(${txId}, null)">
+          <span class="tag-dot" style="background:#cbd5e0"></span> Quitar sub tag
+        </button><div class="tag-picker-divider"></div>` : ''}
+        ${lista.map(t => `
+          <button class="tag-picker-item ${currentSubtagId === t.id ? 'active' : ''}"
+                  data-name="${t.display_name.toLowerCase()}"
+                  onclick="setSubtag(${txId}, ${t.id})">
+            <span class="tag-dot" style="background:${t.color || '#94a3b8'}"></span>
+            ${t.display_name}
+          </button>
+        `).join('')}
+      </div>
+      <div class="tag-picker-divider"></div>
+      <a class="tag-picker-link" href="/tags/admin" target="_blank">
+        ⚙ Crear o gestionar tags
+      </a>
+    `;
+    document.body.appendChild(picker);
+
+    const ph = picker.offsetHeight;
+    const pw = picker.offsetWidth;
+    let top = rect.bottom + 4;
+    if (top + ph > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - ph - 4);
+    }
+    let left = rect.left;
+    if (left + pw > document.documentElement.clientWidth - 8) {
+      left = Math.max(8, rect.right - pw);
+    }
+    picker.style.position = 'fixed';
+    picker.style.top = top + 'px';
+    picker.style.left = left + 'px';
+    picker.style.zIndex = '1000';
+
+    const input = picker.querySelector('.tag-picker-search');
+    setTimeout(() => input.focus(), 0);
+    setTimeout(() => document.addEventListener('click', closeTagPicker, {once: true}), 0);
+  }
+
+  async function setSubtag(txId, subtagId) {
+    const fd = new FormData();
+    if (subtagId !== null) fd.append('subtag_id', subtagId);
+    const r = await fetch(`/movimientos/${txId}/subtag`, {method: 'POST', body: fd});
+    if (r.ok) window.reloadKeepingScroll();
+  }
+
+  // Si el usuario hace scroll de la ventana mientras el picker está abierto,
+  // ciérralo (la posición fixed quedaría descolocada respecto al chip).
+  //
+  // OJO: SIN capture (`true`). Los eventos 'scroll' no burbujean, así que un
+  // listener en `window` sin capture solo se dispara cuando scrollea la ventana.
+  // Con capture se disparaba también con scrolls internos (.tag-picker-list),
+  // cerrando el dropdown al intentar deslizar la lista de tags.
+  window.addEventListener('scroll', closeTagPicker);
+
+  function filtrarTags(q) {
+    const ql = q.toLowerCase().trim();
+    document.querySelectorAll('#tag-picker-list .tag-picker-item').forEach(it => {
+      if (!it.dataset.name) return;  // botón "Quitar tag"
+      it.style.display = it.dataset.name.includes(ql) ? '' : 'none';
+    });
+  }
+
+  async function setTag(txId, tagId) {
+    const fd = new FormData();
+    if (tagId !== null) fd.append('tag_id', tagId);
+    const r = await fetch(`/movimientos/${txId}/tag`, {method: 'POST', body: fd});
+    if (r.ok) window.reloadKeepingScroll();
+  }
+
+  async function aprobarTag(txId) {
+    const r = await fetch(`/movimientos/${txId}/tag/aprobar`, {method: 'POST'});
+    if (r.ok) { window.reloadKeepingScroll(); return; }
+    if (r.status === 422) {
+      const d = await r.json().catch(() => ({}));
+      alert(d.msg || 'Asigna un sub tag para poder aprobar este movimiento.');
+    } else { alert('No se pudo aprobar.'); }
+  }
+  async function rechazarTag(txId) {
+    const r = await fetch(`/movimientos/${txId}/tag/rechazar`, {method: 'POST'});
+    if (r.ok) window.reloadKeepingScroll();
+  }
+  async function aprobarTodas(cuentaId) {
+    if (!confirm('¿Aprobar TODAS las sugerencias pendientes de esta cuenta?')) return;
+    const r = await fetch(`/cuentas/${cuentaId}/sugerencias/aprobar-todas`, {method: 'POST'});
+    if (r.ok) window.reloadKeepingScroll();
+  }
+  // ----- Revisión de duplicados sospechosos desde la tabla -----
+  function _confirmarFila(id) {
+    // Quita la alerta de duplicado de una fila (queda confirmada y limpia).
+    const row = document.getElementById('mov-row-' + id);
+    if (!row) return;
+    row.classList.remove('mov-sospechoso', 'mov-par-original');
+    row.querySelectorAll('.badge-dup, .mov-dup-actions, .rol-dup').forEach(el => el.remove());
+  }
+  async function reanalizarCuenta(cuentaId) {
+    try {
+      const r = await fetch(`/admin/reanalizar-historico?cuenta_id=${cuentaId}`, {method: 'POST'});
+      const res = await r.json();
+      if (res.sugeridos > 0) {
+        alert(`Reanálisis: ${res.sugeridos} nueva(s) sugerencia(s) sobre ${res.analizados} sin etiqueta.`);
+        window.reloadKeepingScroll();
+      } else {
+        alert(`Reanálisis: sin nuevas sugerencias (${res.analizados} movimientos sin etiqueta analizados).\n\n`
+          + 'A medida que etiquetes y apruebes más, el sistema reconocerá más.');
+      }
+    } catch (e) { alert('Error al reanalizar.'); }
+  }
+
+  async function eliminarDuplicadosTodos(cuentaId, n) {
+    if (!confirm(`¿Eliminar los ${n} movimientos marcados como duplicados?\n\n`
+      + `Se conservan los originales. Esta acción no se puede deshacer.`)) return;
+    const r = await fetch(`/cuentas/${cuentaId}/duplicados/eliminar-todos`, {method: 'POST'});
+    if (r.ok) window.reloadKeepingScroll(); else alert('No se pudo eliminar.');
+  }
+  async function aprobarDuplicadosTodos(cuentaId) {
+    if (!confirm('¿Marcar todos los posibles duplicados como NO duplicados (conservar todos)?')) return;
+    const r = await fetch(`/cuentas/${cuentaId}/duplicados/aprobar-todos`, {method: 'POST'});
+    if (r.ok) window.reloadKeepingScroll(); else alert('No se pudo procesar.');
+  }
+
+  async function dupAccion(e, txId, accion) {
+    e.stopPropagation();
+    if (accion === 'eliminar' && !confirm('¿Eliminar este movimiento por ser un duplicado?')) return;
+    const r = await fetch(`/movimiento/${accion}/${txId}`, {method: 'POST'});
+    if (!r.ok) { alert('No se pudo procesar.'); return; }
+    const data = await r.json();
+    const row = document.getElementById('mov-row-' + txId);
+    if (accion === 'eliminar') {
+      if (row) { row.style.transition = 'opacity .2s'; row.style.opacity = '0'; setTimeout(() => row.remove(), 200); }
+    } else {
+      _confirmarFila(txId);
+    }
+    // SEGURO anti-borrado-doble: el hermano superviviente queda confirmado.
+    (data.confirmados || []).forEach(cid => { if (cid !== txId) _confirmarFila(cid); });
+  }
+
+  async function autorizarSeleccionados(cuentaId) {
+    const ids = Array.from(document.querySelectorAll('.tx-check:checked')).map(c => c.value);
+    if (!ids.length) return;
+    const fd = new FormData();
+    ids.forEach(id => fd.append('ids', id));
+    const r = await fetch(`/cuentas/${cuentaId}/sugerencias/aprobar-seleccionadas`, {method: 'POST', body: fd});
+    if (r.ok) window.reloadKeepingScroll();
+    else alert('Error al autorizar');
+  }
+
+  // La función crearNuevoTag() fue eliminada — la creación/edición de tags
+  // ahora vive solo en /tags/admin. Aquí solo se asignan tags existentes.
+
+  // ----- Eliminar cuenta -----
+  function confirmarEliminarCuenta(alias, cuentaId) {
+    closeDropdown();
+    if (!confirm(`¿Eliminar la cuenta "${alias}" y TODOS sus movimientos?\n\nEsta acción no se puede deshacer.`)) return;
+    const f = document.createElement('form');
+    f.method = 'POST';
+    f.action = `/cuentas/${cuentaId}/eliminar`;
+    document.body.appendChild(f);
+    f.submit();
+  }
+</script>
+
+{# ===================== MODAL ETIQUETADO MASIVO (bulk tag) ===================== #}
+<div id="bulkTagModal" class="modal-backdrop" style="display:none" onclick="if(event.target===this)cerrarEtiquetadoMasivo()">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:460px">
+    <div class="modal-header">
+      <h3 class="modal-title">🏷️ Asignar Tag a <span id="bulkTagCount">0</span> movimientos</h3>
+      <button type="button" class="modal-close" onclick="cerrarEtiquetadoMasivo()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label class="form-label">Tag principal <span class="req">*</span></label>
+        <select id="bulkTagSel" class="form-input" onchange="bulkTagOnParentChange()"></select>
+      </div>
+      <div class="form-row" style="margin-top:.7rem">
+        <label class="form-label">Subtag (opcional)</label>
+        <select id="bulkSubSel" class="form-input"></select>
+      </div>
+      <div id="bulkTagError" class="tags-edit-error" hidden style="margin-top:.6rem"></div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-ghost" onclick="cerrarEtiquetadoMasivo()">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="bulkTagApply" onclick="aplicarEtiquetadoMasivo({{ cuenta.id }})">Aplicar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* Etiquetado masivo. Reutiliza TAGS_PADRES / SUBTAGS_POR_PARENT y la selección. */
+  function bulkTagOnParentChange() {
+    const parentId = document.getElementById('bulkTagSel').value;
+    document.getElementById('bulkSubSel').innerHTML = _splitSubOpts(parentId, '');
+  }
+
+  function abrirEtiquetadoMasivo() {
+    const ids = Array.from(document.querySelectorAll('.tx-check:checked')).map(c => c.value);
+    if (!ids.length) return;
+    document.getElementById('bulkTagCount').textContent = ids.length;
+    document.getElementById('bulkTagSel').innerHTML = _splitTagOpts('');
+    document.getElementById('bulkSubSel').innerHTML = _splitSubOpts('', '');
+    document.getElementById('bulkTagError').hidden = true;
+    document.getElementById('bulkTagModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+  function cerrarEtiquetadoMasivo() {
+    document.getElementById('bulkTagModal').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+
+  async function aplicarEtiquetadoMasivo(cuentaId) {
+    const ids = Array.from(document.querySelectorAll('.tx-check:checked')).map(c => parseInt(c.value, 10));
+    if (!ids.length) { cerrarEtiquetadoMasivo(); return; }
+    const tagId = document.getElementById('bulkTagSel').value;
+    const subId = document.getElementById('bulkSubSel').value;
+    const err = document.getElementById('bulkTagError');
+    if (!tagId) { err.textContent = 'Elige un tag principal.'; err.hidden = false; return; }
+    const btn = document.getElementById('bulkTagApply');
+    btn.disabled = true; btn.textContent = 'Aplicando…';
+    try {
+      const r = await fetch('/api/movimientos/bulk-tag', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          transaction_ids: ids,
+          tag_id: parseInt(tagId, 10),
+          subtag_id: subId ? parseInt(subId, 10) : null,
+        }),
+      });
+      const res = await r.json();
+      if (r.ok && res.ok) {
+        cerrarEtiquetadoMasivo();
+        window.reloadKeepingScroll ? window.reloadKeepingScroll() : window.location.reload();
+      } else {
+        err.textContent = res.error || 'Error al etiquetar.'; err.hidden = false;
+        btn.disabled = false; btn.textContent = 'Aplicar';
+      }
+    } catch (e) {
+      err.textContent = 'Error de conexión.'; err.hidden = false;
+      btn.disabled = false; btn.textContent = 'Aplicar';
+    }
+  }
+</script>
+
+{# ===================== MODAL DESGLOSAR MOVIMIENTO (split) ===================== #}
+<div id="splitModal" class="modal-backdrop" style="display:none" onclick="if(event.target===this)cerrarDesglose()">
+  <div class="modal split-modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 class="modal-title">✂️ Desglosar Movimiento</h3>
+      <button type="button" class="modal-close" onclick="cerrarDesglose()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="split-orig">
+        <span id="splitOrigConcepto" class="split-orig-desc"></span>
+        <b id="splitOrigImporte" class="split-orig-imp"></b>
+      </div>
+      <div class="split-grid-head">
+        <span>Descripción</span><span>Importe</span><span class="split-pct-head">%</span><span>Tag</span><span>Subtag</span><span></span>
+      </div>
+      <div id="splitLines"></div>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="splitAddLine()" style="margin-top:.5rem">+ Añadir línea</button>
+      <div id="splitError" class="tags-edit-error" hidden style="margin-top:.6rem"></div>
+      <div class="split-foot">
+        <div class="split-restante" id="splitRestanteBox">Restante por asignar: <b id="splitRestante">0,00 €</b></div>
+        <div class="split-actions">
+          <button type="button" class="btn btn-ghost" onclick="cerrarDesglose()">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="splitSave" onclick="guardarDesglose()" disabled>Guardar desglose</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /* Desglose de movimientos (split). Reutiliza TAGS_PADRES / SUBTAGS_POR_PARENT. */
+  let _splitId = null, _splitImporte = 0;
+  const _DESGLOSAR_URL = id => "{{ url_for('cuentas.movimiento_desglosar', tx_id=0) }}".replace('/0/', '/' + id + '/');
+  function _splitEur(n){ return (n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})+' €'; }
+
+  function _splitTagOpts(sel){
+    let h = '<option value="">— Tag —</option>';
+    for (const t of TAGS_PADRES) h += '<option value="'+t.id+'"'+(t.id==sel?' selected':'')+'>'+t.display_name+'</option>';
+    return h;
+  }
+  function _splitSubOpts(parentId, sel){
+    let h = '<option value="">— Subtag —</option>';
+    const subs = (parentId && SUBTAGS_POR_PARENT[parentId]) ? SUBTAGS_POR_PARENT[parentId] : [];
+    for (const s of subs) h += '<option value="'+s.id+'"'+(s.id==sel?' selected':'')+'>'+s.display_name+'</option>';
+    return h;
+  }
+
+  function abrirDesglose(btn){
+    _splitId = parseInt(btn.dataset.id, 10);
+    _splitImporte = Math.round(parseFloat(btn.dataset.importe) * 100) / 100;
+    document.getElementById('splitOrigConcepto').textContent = btn.dataset.concepto;
+    document.getElementById('splitOrigImporte').textContent = _splitEur(_splitImporte);
+    document.getElementById('splitLines').innerHTML = '';
+    document.getElementById('splitError').hidden = true;
+    splitAddLine();   // 1ª línea: se autorrellena con el importe completo del padre
+    document.getElementById('splitModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+  }
+  function cerrarDesglose(){ document.getElementById('splitModal').style.display = 'none'; document.body.style.overflow = ''; }
+
+  // Restante = importe del padre − suma de las líneas (respeta el signo: gasto
+  // negativo / ingreso positivo).
+  function _splitRestante(){
+    let suma = 0;
+    document.querySelectorAll('#splitLines .sl-imp').forEach(i => { suma += parseFloat(i.value) || 0; });
+    return Math.round((_splitImporte - suma) * 100) / 100;
+  }
+
+  // % que representa un importe sobre el total del padre (con signo respetado).
+  function _splitPctDe(imp){
+    if (!_splitImporte || isNaN(imp)) return '';
+    return Math.round(imp / _splitImporte * 1000) / 10;       // 1 decimal
+  }
+  function splitAddLine(){
+    const restante = _splitRestante();                       // lo que falta por cuadrar
+    const val = (Math.abs(restante) > 0.005) ? restante.toFixed(2) : '';
+    const pct = (val !== '') ? _splitPctDe(parseFloat(val)) : '';
+    const row = document.createElement('div');
+    row.className = 'split-line';
+    row.innerHTML =
+      '<input type="text" class="sl-desc" placeholder="Descripción">' +
+      '<input type="number" step="0.01" class="sl-imp" placeholder="0,00" value="' + val + '" oninput="slImpInput(this)">' +
+      '<input type="number" step="0.1" min="0" max="100" class="sl-pct" placeholder="%" value="' + pct + '" oninput="slPctInput(this)">' +
+      '<select class="sl-tag" onchange="splitTagChange(this)">' + _splitTagOpts('') + '</select>' +
+      '<select class="sl-sub">' + _splitSubOpts(null, null) + '</select>' +
+      '<button type="button" class="sl-del" title="Quitar línea" onclick="this.closest(\'.split-line\').remove(); splitRecompute();">✕</button>';
+    document.getElementById('splitLines').appendChild(row);
+    splitRecompute();
+  }
+  function splitTagChange(tagSel){
+    tagSel.closest('.split-line').querySelector('.sl-sub').innerHTML = _splitSubOpts(tagSel.value, null);
+  }
+  // Sincronización bidireccional importe ⇆ %.
+  function slImpInput(inp){
+    const line = inp.closest('.split-line');
+    const imp = parseFloat(inp.value);
+    line.querySelector('.sl-pct').value = (inp.value === '' || isNaN(imp)) ? '' : _splitPctDe(imp);
+    splitRecompute();
+  }
+  function slPctInput(inp){
+    const line = inp.closest('.split-line');
+    const pct = parseFloat(inp.value);
+    const impEl = line.querySelector('.sl-imp');
+    impEl.value = (inp.value === '' || isNaN(pct)) ? '' : (Math.round(_splitImporte * pct / 100 * 100) / 100).toFixed(2);
+    splitRecompute();
+  }
+  function splitRecompute(){
+    const restante = _splitRestante();
+    let nLineas = 0, pctSum = 0;
+    document.querySelectorAll('#splitLines .sl-imp').forEach(i => { if (parseFloat(i.value)) nLineas++; });
+    document.querySelectorAll('#splitLines .sl-pct').forEach(p => { pctSum += parseFloat(p.value) || 0; });
+    document.getElementById('splitRestante').textContent = _splitEur(restante);
+    const box = document.getElementById('splitRestanteBox');
+    const cuadra = Math.abs(restante) < 0.005;
+    const overPct = pctSum > 100.5;                          // tolerancia por redondeo
+    const ok = cuadra && nLineas >= 2 && !overPct;
+    box.classList.toggle('ok', ok); box.classList.toggle('bad', !ok);
+    // Aviso en rojo si los porcentajes suman más del 100%.
+    const err = document.getElementById('splitError');
+    if (overPct){ err.textContent = '⚠️ La suma de porcentajes supera el 100 % (' + (Math.round(pctSum*10)/10) + ' %).'; err.hidden = false; }
+    else { err.hidden = true; }
+    document.getElementById('splitSave').disabled = !ok;
+  }
+
+  function guardarDesglose(){
+    const lineas = [];
+    for (const row of document.querySelectorAll('#splitLines .split-line')){
+      const imp = parseFloat(row.querySelector('.sl-imp').value);
+      if (!imp) continue;
+      lineas.push({
+        descripcion: row.querySelector('.sl-desc').value.trim(),
+        importe: imp,
+        tag_id: row.querySelector('.sl-tag').value || null,
+        subtag_id: row.querySelector('.sl-sub').value || null,
+      });
+    }
+    if (lineas.length < 2){ _splitErr('Indica al menos 2 líneas con importe.'); return; }
+    const btn = document.getElementById('splitSave');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    fetch(_DESGLOSAR_URL(_splitId), {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({lineas})
+    }).then(r => r.json()).then(res => {
+      if (res.error){ _splitErr(res.error); btn.disabled = false; btn.textContent = 'Guardar desglose'; return; }
+      location.reload();   // el original desaparece y nacen las líneas
+    }).catch(() => { _splitErr('Error de conexión.'); btn.disabled = false; btn.textContent = 'Guardar desglose'; });
+  }
+  function _splitErr(msg){ const e = document.getElementById('splitError'); e.textContent = msg; e.hidden = false; }
+
+  /* Deshacer un desglose: borra las líneas hijas y restaura el movimiento
+     original con su único tag. */
+  const _DESHACER_URL = id => "{{ url_for('cuentas.movimiento_quitar_desglose', tx_id=0) }}".replace('/0/', '/' + id + '/');
+  function deshacerDesglose(btn){
+    const id = parseInt(btn.dataset.id, 10);
+    const concepto = btn.dataset.concepto || 'este movimiento';
+    if (!confirm('¿Deshacer el desglose de «' + concepto + '»?\n\nSe borrarán las líneas y volverá a ser un único movimiento con su tag original.')) return;
+    btn.disabled = true;
+    fetch(_DESHACER_URL(id), { method: 'POST', headers: {'Content-Type': 'application/json'} })
+      .then(r => r.json()).then(res => {
+        if (res.error){ alert(res.error); btn.disabled = false; return; }
+        location.reload();
+      }).catch(() => { alert('Error de conexión.'); btn.disabled = false; });
+  }
+</script>
+{% endblock %}

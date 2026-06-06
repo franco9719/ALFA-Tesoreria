@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar · ALFA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root { --primary: #2563eb; --primary-d: #1d4ed8; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; font-family: Inter, system-ui, sans-serif;
+      display: flex; align-items: center; justify-content: center; padding: 1.25rem;
+      background: linear-gradient(160deg, #f8fafc 0%, #eef2f7 100%);
+      color: #0f172a;
+    }
+    .login-card {
+      width: 100%; max-width: 400px; background: #fff; border-radius: 16px;
+      box-shadow: 0 12px 40px rgba(15, 23, 42, .12), 0 2px 6px rgba(15, 23, 42, .04);
+      padding: 2.4rem 2.2rem 2.2rem; border: 1px solid #eef2f7;
+    }
+    .login-brand { text-align: center; margin-bottom: 1.8rem; }
+    .login-mark {
+      width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 0.9rem;
+      background: linear-gradient(135deg, var(--primary), #4f46e5);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-weight: 800; font-size: 1.7rem;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, .35);
+    }
+    .login-title { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+    .login-sub { color: #64748b; font-size: 0.9rem; margin-top: 0.2rem; }
+
+    .login-field { margin-bottom: 1rem; }
+    .login-field label {
+      display: block; font-size: 0.8rem; font-weight: 600; color: #475569; margin-bottom: 0.35rem;
+    }
+    .login-field input {
+      width: 100%; padding: 0.85rem 0.95rem; font-size: 1rem; font-family: inherit;
+      border: 1.5px solid #e2e8f0; border-radius: 10px; background: #f8fafc;
+      transition: border-color .15s, box-shadow .15s, background .15s;
+    }
+    .login-field input::placeholder { color: #94a3b8; }
+    .login-field input:focus {
+      outline: none; border-color: var(--primary); background: #fff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, .15);
+    }
+
+    .login-btn {
+      width: 100%; margin-top: 0.5rem; padding: 0.9rem 1rem; font-size: 1rem; font-weight: 700;
+      font-family: inherit; color: #fff; background: var(--primary); border: none;
+      border-radius: 10px; cursor: pointer; transition: background .15s, transform .05s;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, .3);
+    }
+    .login-btn:hover { background: var(--primary-d); }
+    .login-btn:active { transform: translateY(1px); }
+
+    .login-flash {
+      border-radius: 10px; padding: 0.7rem 0.9rem; font-size: 0.86rem; font-weight: 600;
+      margin-bottom: 1.1rem; line-height: 1.35;
+    }
+    .login-flash.error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+    .login-flash.info  { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+
+    .login-foot { text-align: center; margin-top: 1.4rem; font-size: 0.76rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="login-mark">α</div>
+      <h1 class="login-title">ALFA</h1>
+      <div class="login-sub">Finanzas personales</div>
+    </div>
+
+    {% with mensajes = get_flashed_messages(with_categories=true) %}
+      {% for categoria, texto in mensajes %}
+        <div class="login-flash {{ 'error' if categoria == 'error' else 'info' }}">
+          {{ '⚠️ ' if categoria == 'error' else '' }}{{ texto }}
+        </div>
+      {% endfor %}
+    {% endwith %}
+
+    <form method="post" action="{{ url_for('auth.login') }}" autocomplete="on">
+      <div class="login-field">
+        <label for="username">Usuario</label>
+        <input type="text" id="username" name="username" placeholder="alba o franco"
+               autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </div>
+      <div class="login-field">
+        <label for="password">Contraseña</label>
+        <input type="password" id="password" name="password" placeholder="••••••••"
+               autocomplete="current-password" required>
+      </div>
+      <button type="submit" class="login-btn">Entrar</button>
+    </form>
+
+    <div class="login-foot">Acceso privado · datos cifrados 🔒</div>
+  </div>
+</body>
+</html>

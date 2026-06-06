@@ -1,0 +1,68 @@
+{# ============================================================================
+   Macros de gráficos SVG. La ESTRUCTURA (contenedor + controles) vive aquí; el
+   RENDER (construcción del SVG) vive en static/js/main.js. Cada macro inyecta los
+   datos del servidor como JSON y llama a la función global de render.
+   Uso:  {% from 'partials/_charts.html' import cashflow_chart, gasto_columns %}
+   ========================================================================== #}
+
+{# --- Gráfico de barras agrupadas: Ingresos vs Gastos (real/previsto) --- #}
+{% macro cashflow_chart(year_cf, mes_cf, compare_cf, cashflow, cashflow_compare, years_cf, meses_cf) %}
+<div class="cf-card">
+  <div class="cf-head">
+    <div>
+      <div class="cf-title">📊 Flujo de caja mensual · Ingresos vs Gastos</div>
+      <div class="cf-sub">Sólido = real (caja) · tramado = previsto (facturas, deudas y nóminas estimadas)</div>
+    </div>
+    <form method="get" action="{{ url_for('cuentas.cuentas_view') }}" class="cf-controls">
+      <select name="year" class="form-select compact" onchange="this.form.submit()" title="Año">
+        {% for y in years_cf %}<option value="{{ y }}" {% if y == year_cf %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+      <select name="mes" class="form-select compact" onchange="this.form.submit()" title="Mes">
+        <option value="">Todo el año</option>
+        {% for nombre in meses_cf %}<option value="{{ loop.index }}" {% if loop.index == mes_cf %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select>
+      <label class="cf-compare-toggle">
+        <input type="checkbox" name="compare" value="{{ year_cf - 1 }}" {% if compare_cf %}checked{% endif %} onchange="this.form.submit()">
+        Comparar con {{ year_cf - 1 }}
+      </label>
+    </form>
+  </div>
+  <div class="cf-legend" id="cfLegend"></div>
+  <div class="cf-chart-wrap">
+    <svg id="cfChart" class="cf-chart" viewBox="0 0 760 300" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+</div>
+<script>
+  window.__CF__ = {
+    year: {{ year_cf }},
+    serie: {{ cashflow | tojson }},
+    serie_compare: {% if cashflow_compare %}{{ cashflow_compare | tojson }}{% else %}null{% endif %},
+    compare: {{ compare_cf if compare_cf else 'null' }},
+    mes: {{ mes_cf if mes_cf else 'null' }}
+  };
+  renderCashflowChart(window.__CF__);
+</script>
+{% endmacro %}
+
+
+{# --- Columnas verticales de gasto por tag (cabecera del Forecast) --- #}
+{% macro gasto_columns(panel) %}
+<div class="fc-mini-card fc-cols-card">
+  <div class="fc-mini-head">
+    ¿En qué se va el dinero? · {{ panel.mes_nombre }}
+    <span class="fc-cols-total">{{ "%.0f"|format(panel.total_gastos) }} €</span>
+  </div>
+  <div class="fc-cols-wrap">
+    <svg id="fcColsSvg" class="fc-cols-svg" viewBox="0 0 540 210" preserveAspectRatio="xMidYMid meet"
+         role="img" aria-label="Gasto por categoría"></svg>
+  </div>
+  <div id="fcDonutHint" class="fc-donut2-hint" hidden>
+    <span>🔎 Filtrando la tabla por <b id="fcDonutHintName"></b></span>
+    <button type="button" class="fc-donut2-clear" onclick="fcClearFilter()">limpiar ✕</button>
+  </div>
+</div>
+<script>
+  window.__FC_DONUT__ = {{ panel.segmentos | tojson }};
+  fcRenderCols(window.__FC_DONUT__);
+</script>
+{% endmacro %}

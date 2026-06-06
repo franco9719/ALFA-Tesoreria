@@ -1,0 +1,16 @@
+{# Campo selector de emoji reutilizable.
+   Uso:  {% from 'partials/_emoji_field.html' import emoji_field %}
+         {{ emoji_field('icono', deuda.icono if deuda else '') }}
+   Renderiza un input oculto (el que se envía en el form) + un botón que abre
+   el popover global de emojis definido en base.html. #}
+{% macro emoji_field(name, value='') %}
+<div class="emoji-field">
+  <input type="hidden" name="{{ name }}" value="{{ value }}" class="emoji-input">
+  <button type="button" class="emoji-trigger form-input" onclick="EmojiPicker.open(this)"
+          aria-haspopup="dialog" title="Elegir emoji">
+    <span class="emoji-current">{{ value }}</span>
+    <span class="emoji-placeholder">😀 Elegir emoji…</span>
+    <span class="emoji-caret">▾</span>
+  </button>
+</div>
+{% endmacro %}

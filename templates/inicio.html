@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% from 'partials/_pocket.html' import pocket_card %}
+{% block title %}Inicio · ALFA{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.25rem">Inicio</h1>
+    <p class="fc-sub">Tu centro de mandos — el estado de las finanzas de un vistazo.</p>
+  </div>
+</div>
+
+{# ===== Margen de Disfrute (lo primero: cómo vamos) ===== #}
+{{ pocket_card(pocket, show_config=True) }}
+{% include 'partials/_pocket_modal.html' %}
+{% include 'partials/_pocket_ocio_modal.html' %}
+
+{# ===== Sección 1 · Tarjetas de salud rápida ===== #}
+<div class="home-health">
+  <div class="home-card">
+    <div class="home-card-label">💰 Saldo total consolidado</div>
+    <div class="home-card-value">{{ saldo_consolidado | eur }}</div>
+    <div class="home-card-sub">Dinero real disponible hoy en {{ n_cuentas }} cuenta{{ '' if n_cuentas == 1 else 's' }}.</div>
+  </div>
+
+  <div class="home-card">
+    <div class="home-card-label">📉 Gasto de {{ mes_actual_nombre }}</div>
+    <div class="home-card-value">{{ gasto_actual | eur }}</div>
+    {% if gasto_delta is not none %}
+      {% set peor = gasto_delta > 0 %}
+      <div class="home-card-sub">
+        <span class="home-delta {{ 'bad' if peor else 'good' }}">
+          {{ '▲' if peor else '▼' }} {{ gasto_delta | abs }}%
+        </span>
+        vs {{ mes_prev_nombre }} ({{ gasto_prev | eur }})
+      </div>
+    {% else %}
+      <div class="home-card-sub">Sin gasto registrado en {{ mes_prev_nombre }} para comparar.</div>
+    {% endif %}
+  </div>
+</div>
+
+{# ===== Sección 2 · Vías de acceso directo ===== #}
+<div class="home-section-title">Accesos directos</div>
+<div class="home-quick">
+  <a class="home-action" href="{{ url_for('cuentas.cuentas_view') }}">
+    <span class="home-action-icon" style="background:#eff6ff; color:#2563eb">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </span>
+    <span class="home-action-title">Importar movimientos</span>
+    <span class="home-action-sub">Sube un extracto a una de tus cuentas</span>
+  </a>
+
+  <a class="home-action" href="{{ url_for('deudas.deudas_view') }}">
+    <span class="home-action-icon" style="background:#fef2f2; color:#dc2626">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+    </span>
+    <span class="home-action-title">Gestionar deudas</span>
+    <span class="home-action-sub">Registra pagos y sigue amortizaciones</span>
+  </a>
+
+  <a class="home-action" href="{{ url_for('forecast.forecast_view') }}">
+    <span class="home-action-icon" style="background:#f0fdf4; color:#16a34a">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    </span>
+    <span class="home-action-title">Ver Forecast del mes</span>
+    <span class="home-action-sub">Presupuesto, previsión y tesorería</span>
+  </a>
+</div>
+
+{# ===== Sección 3 · Radar de atención ===== #}
+<div class="home-radar">
+  {# Izquierda · Últimos movimientos #}
+  <div class="home-panel">
+    <div class="home-panel-head">
+      🧾 Últimos movimientos detectados
+      <a class="home-panel-link" href="{{ url_for('cuentas.cuentas_view') }}">Ver cuentas →</a>
+    </div>
+    {% if ultimos %}
+    <ul class="home-list">
+      {% for m in ultimos %}
+      <li class="home-mov">
+        <span class="home-mov-bank" style="background: {{ m.banco_color or '#64748b' }}">{{ m.banco_initial or '?' }}</span>
+        <div class="home-mov-main">
+          <div class="home-mov-concepto" title="{{ m.concepto }}">{{ m.concepto }}</div>
+          <div class="home-mov-meta">
+            {{ m.fecha_operacion[8:10] }}/{{ m.fecha_operacion[5:7] }} · {{ m.cuenta_alias }}
+            {% if m.tag_name %}<span class="home-mov-tag" style="background: {{ m.tag_color or '#e2e8f0' }}20; color: {{ m.tag_color or '#475569' }}">{{ m.tag_name }}</span>{% else %}<span class="home-mov-tag pending">sin tag</span>{% endif %}
+          </div>
+        </div>
+        <span class="home-mov-amount {{ 'pos' if m.importe > 0 else 'neg' }}">{{ m.importe | eur }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="home-empty">Aún no hay movimientos. Importa un extracto para empezar.</div>
+    {% endif %}
+  </div>
+
+  {# Derecha · Próximos cobros #}
+  <div class="home-panel">
+    <div class="home-panel-head">
+      ⏳ Próximos cobros
+      <a class="home-panel-link" href="{{ url_for('forecast.forecast_view') }}">Ver tesorería →</a>
+    </div>
+    {% if proximos %}
+    <ul class="home-list">
+      {% for p in proximos %}
+      <li class="home-cobro">
+        <span class="home-cobro-icon">{{ '🏦' if p.origen == 'deuda' else ('💸' if p.es_ingreso else '🔁') }}</span>
+        <div class="home-mov-main">
+          <div class="home-mov-concepto" title="{{ p.nombre }}">{{ p.nombre }}</div>
+          <div class="home-mov-meta">{{ p.fecha_txt }} · {{ p.cuenta_alias }} · ⏳ pendiente</div>
+        </div>
+        <span class="home-mov-amount {{ 'pos' if p.es_ingreso else 'neg' }}">
+          {{ '+' if p.es_ingreso else '−' }}{{ p.importe | eur }}
+        </span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="home-empty">✔ No hay cobros pendientes próximos.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

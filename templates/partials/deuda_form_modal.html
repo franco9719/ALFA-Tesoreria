@@ -1,0 +1,188 @@
+{% from 'partials/_emoji_field.html' import emoji_field %}
+<div class="modal-backdrop" onclick="if(event.target===this)document.getElementById('modal-root').innerHTML=''">
+  <div class="modal modal-wide">
+    <div class="modal-header">
+      <div class="modal-title">{% if deuda %}Editar deuda{% else %}Nueva deuda{% endif %}</div>
+      <button class="modal-close"
+              onclick="document.getElementById('modal-root').innerHTML=''">×</button>
+    </div>
+    <div class="modal-body">
+      <p class="fc-sub" style="margin-top:-0.3rem; margin-bottom:1rem">
+        {% if deuda %}Modifica los datos. La proyección en el Forecast se recalcula automáticamente.{% else %}Registra un préstamo o pasivo para seguir su amortización.{% endif %}
+      </p>
+
+      <form method="post"
+            action="{% if deuda %}{{ url_for('deudas.deudas_actualizar', deuda_id=deuda.id) }}{% else %}{{ url_for('deudas.deudas_crear') }}{% endif %}"
+            class="reto-form" id="deuda-form">
+
+        {# ----- Datos básicos ----- #}
+        <div class="reto-form-section">
+          <div class="form-row two-col">
+            <div>
+              <label class="form-label">Nombre <span class="req">*</span></label>
+              <input type="text" name="nombre_deuda" class="form-input" required placeholder="Ej. Préstamo Coche"
+                     value="{{ deuda.nombre_deuda if deuda else '' }}">
+            </div>
+            <div>
+              <label class="form-label">Icono (emoji)</label>
+              {{ emoji_field('icono', deuda.icono if deuda else '') }}
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Descripción</label>
+            <input type="text" name="descripcion" class="form-input" placeholder="Opcional"
+                   value="{{ deuda.descripcion if deuda else '' }}">
+          </div>
+          <div class="form-row two-col">
+            <div>
+              <label class="form-label">Cuota mensual (€) <span class="req">*</span></label>
+              <input type="number" name="cuota_mensual" id="cuota_mensual" class="form-input" required step="0.01" min="0"
+                     placeholder="120.00" oninput="actualizarPreview()"
+                     value="{{ '%.2f'|format(deuda.cuota_mensual) if deuda else '' }}">
+            </div>
+            <div>
+              <label class="form-label">Plazo total (meses) <span class="req">*</span></label>
+              <input type="number" name="meses_totales" id="meses_totales" class="form-input" required step="1" min="1"
+                     placeholder="24" oninput="actualizarPreview()"
+                     value="{{ deuda.calculo.cuotas_totales if deuda else '' }}">
+            </div>
+          </div>
+          <div class="form-row two-col">
+            <div>
+              <label class="form-label">Meses ya pagados</label>
+              <input type="number" name="meses_pagados" id="meses_pagados" class="form-input" step="1" min="0"
+                     placeholder="0" oninput="actualizarPreview()"
+                     value="{{ deuda.calculo.cuotas_pagadas if deuda else 0 }}">
+              <div class="form-hint">Si la creas desde cero pon 0. Si ya llevas la mitad pagada (ej. 12 de 24), pon 12.</div>
+            </div>
+            <div>
+              <label class="form-label">Fecha de inicio <span class="req">*</span></label>
+              <input type="date" name="fecha_inicio" id="fecha_inicio" class="form-input"
+                     oninput="actualizarPreview()"
+                     value="{{ deuda.fecha_inicio if deuda else '' }}">
+              <div class="form-hint">Cuándo empezó (o empieza) la deuda. La fecha de fin se calcula sumando el plazo.</div>
+            </div>
+          </div>
+          <div class="form-row">
+            <label class="form-label">Color</label>
+            <input type="color" name="color" class="form-input" value="{{ deuda.color if deuda else '#dc2626' }}" style="width: 80px; height: 38px;">
+          </div>
+        </div>
+
+        {# ----- Conciliación: cuenta + tag/subtag ----- #}
+        <div class="reto-form-section">
+          <label class="reto-form-section-title">Conciliación y presupuesto</label>
+          <p class="muted small" style="margin-top:-0.4rem; margin-bottom:0.7rem">
+            El sistema buscará en la cuenta indicada los gastos cuyo importe coincida
+            exactamente con la cuota. Al aprobar el tag de ese gasto, se descontará de
+            la deuda. La cuota se proyecta automáticamente en el "Previsto" del Tag.
+          </p>
+          <div class="form-row">
+            <label class="form-label">Cuenta de cobro <span class="req">*</span></label>
+            <select name="cuenta_corriente_id" class="form-input">
+              <option value="">— Selecciona la cuenta —</option>
+              {% for cta in cuentas %}
+              <option value="{{ cta.id }}" {% if deuda and deuda.cuenta_corriente_id == cta.id %}selected{% endif %}>
+                {{ cta.alias }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-row two-col">
+            <div>
+              <label class="form-label">Tag (presupuesto) <span class="req">*</span></label>
+              <select name="tag_id" id="tag_id" class="form-input" onchange="actualizarSubtags()">
+                <option value="">— Sin asociar —</option>
+                {% for t in tags_padres %}
+                <option value="{{ t.id }}" {% if deuda and deuda.tag_id == t.id %}selected{% endif %}>{{ t.display_name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Sub Tag (opcional)</label>
+              <select name="subtag_id" id="subtag_id" class="form-input"
+                      {% if not deuda or not deuda.tag_id %}disabled{% endif %}
+                      data-preselect="{{ deuda.subtag_id if deuda and deuda.subtag_id else '' }}">
+                <option value="">— Cualquier sub tag —</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {# ----- Preview en vivo ----- #}
+        <div class="reto-preview" id="deuda-preview">
+          Introduce el importe total y la cuota para ver el plazo.
+        </div>
+
+        <div class="modal-footer" style="padding:1rem 0 0 0; border:none">
+          <button type="button" class="btn btn-ghost"
+                  onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+          <button type="submit" class="btn btn-primary">
+            {% if deuda %}Guardar cambios{% else %}Crear deuda{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  function fmt(n) {
+    if (!isFinite(n)) return '0';
+    return n.toLocaleString('es-ES', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+  }
+  function actualizarPreview() {
+    const cuota = parseFloat(document.getElementById('cuota_mensual').value) || 0;
+    const tot = parseInt(document.getElementById('meses_totales').value, 10) || 0;
+    let pag = parseInt(document.getElementById('meses_pagados').value, 10) || 0;
+    const el = document.getElementById('deuda-preview');
+    if (cuota <= 0 || tot <= 0) {
+      el.innerHTML = 'Introduce la cuota y el plazo total (meses) para ver el resumen.';
+      return;
+    }
+    if (pag > tot) pag = tot;
+    const restantes = tot - pag;
+    const total = cuota * tot;
+    const amortizado = cuota * pag;
+    const falta = total - amortizado;
+    const pct = total > 0 ? (amortizado / total * 100) : 0;
+    let finTxt = '';
+    const iniVal = document.getElementById('fecha_inicio').value;
+    if (iniVal && tot > 0) {
+      const d = new Date(iniVal + 'T00:00:00');
+      d.setMonth(d.getMonth() + tot - 1);
+      finTxt = ` · Fin previsto: <b>${d.toLocaleDateString('es-ES')}</b>`;
+    }
+    el.innerHTML = `Importe total <b>${fmt(total)} €</b> · Llevas <b>${pag}</b> de <b>${tot}</b> meses pagados ` +
+                   `(<b>${pct.toFixed(0)}%</b>). Te quedan <b>${restantes}</b> cuotas de <b>${fmt(cuota)} €/mes</b> ` +
+                   `(<b>${fmt(falta)} €</b> por amortizar)${finTxt}.`;
+  }
+
+  const SUBTAGS_POR_PARENT = {{ subtags_por_parent|tojson }};
+  function actualizarSubtags() {
+    const tagSel = document.getElementById('tag_id');
+    const subSel = document.getElementById('subtag_id');
+    const preselect = parseInt(subSel.dataset.preselect, 10);
+    subSel.innerHTML = '<option value="">— Cualquier sub tag —</option>';
+    const parentId = parseInt(tagSel.value, 10);
+    if (!parentId) { subSel.disabled = true; return; }
+    const subs = SUBTAGS_POR_PARENT[parentId] || [];
+    subs.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id; opt.textContent = s.display_name;
+      if (s.id === preselect) opt.selected = true;
+      subSel.appendChild(opt);
+    });
+    subSel.disabled = subs.length === 0;
+  }
+
+  (function () {
+    const ini = document.getElementById('fecha_inicio');
+    if (ini && !ini.value) {
+      ini.value = new Date().toISOString().slice(0, 10);
+    }
+  })();
+
+  actualizarSubtags();
+  actualizarPreview();
+</script>

@@ -1,0 +1,1085 @@
+{% extends "base.html" %}
+{% from 'partials/_charts.html' import gasto_columns %}
+{% from 'partials/_pocket.html' import pocket_card %}
+{% block title %}Forecast {{ year }} · Tesorería · ALFA{% endblock %}
+
+{% macro barra(real, budget) %}
+  {% set pct = (real / budget * 100) if budget > 0 else 0 %}
+  {% set over = pct > 100 %}
+  {% set warn = pct > 75 and pct <= 100 %}
+  <div class="fc-bar">
+    <div class="fc-bar-fill {% if over %}over{% elif warn %}warn{% endif %}"
+         style="width: {{ pct if pct <= 100 else 100 }}%"></div>
+  </div>
+  <span class="fc-pct {% if over %}over{% elif warn %}warn{% endif %}">
+    {{ "%.0f"|format(pct) }}%
+  </span>
+{% endmacro %}
+
+{# Ítem de cargo conciliado (pagado ✅ atenuado / pendiente ⏳ alerta) #}
+{% macro teso_item(p) %}
+  <li class="teso-item {{ 'pagado' if p.estado == 'pagado' else 'pendiente' }}">
+    <span class="teso-ico">{{ '✅' if p.estado == 'pagado' else '⏳' }}</span>
+    <span class="fc-teso-next-fecha">{{ p.fecha_real_txt if p.estado == 'pagado' else p.fecha_txt }}</span>
+    <span class="fc-teso-next-nombre">{{ p.nombre }}</span>
+    <span class="fc-teso-next-imp {% if p.es_ingreso %}ingreso{% else %}gasto{% endif %}">{% if p.es_ingreso %}+{% else %}−{% endif %}{{ (p.importe_real if p.estado == 'pagado' else p.importe) | eur }}</span>
+  </li>
+{% endmacro %}
+
+{% block content %}
+<div class="fc-header">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.3rem">Forecast</h1>
+    <div class="fc-sub">Presupuesto dinámico vs real · {{ year }}</div>
+  </div>
+
+  <form method="get" action="{{ url_for('forecast.forecast_view') }}" class="fc-toolbar">
+    <select name="year" class="form-select compact" onchange="this.form.submit()" title="Año">
+      {% for y in years %}
+      <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
+      {% endfor %}
+    </select>
+    <select name="mes" class="form-select compact" onchange="this.form.submit()" title="Mes (panel de gastos y ahorro)">
+      <option value="">Todo el año</option>
+      {% for nombre in data.meses %}
+      <option value="{{ loop.index }}" {% if loop.index == mes %}selected{% endif %}>{{ nombre }}</option>
+      {% endfor %}
+    </select>
+    <input type="hidden" name="modo" value="{{ modo }}">
+    <div class="fc-modo-toggle">
+      <a href="{{ url_for('forecast.forecast_view', year=year, modo='dashboard') }}"
+         class="fc-modo-btn {% if modo == 'dashboard' %}active{% endif %}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        Dashboard
+      </a>
+      <a href="{{ url_for('forecast.forecast_view', year=year, modo='editar') }}"
+         class="fc-modo-btn {% if modo == 'editar' %}active{% endif %}">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+        Editar presupuestos
+      </a>
+    </div>
+    <a href="{{ url_for('forecast.gastos_programados_view') }}" class="btn btn-ghost" style="margin-left:0.4rem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Conceptos programados
+    </a>
+  </form>
+</div>
+
+{# ===== Margen de Disfrute (cabecera del Forecast) ===== #}
+{{ pocket_card(pocket, show_config=True) }}
+{% include 'partials/_pocket_modal.html' %}
+{% include 'partials/_pocket_ocio_modal.html' %}
+
+{# ============================================================== #}
+{# MODO DASHBOARD #}
+{# ============================================================== #}
+{% if modo == 'dashboard' %}
+
+  {# ===== MINI-PANEL: donut gastos del mes + tasa de ahorro ===== #}
+  {% if data.panel and data.panel.disponible %}
+  <div class="fc-mini-panel fc-mini-panel-v2">
+    {# Tarjeta 1: columnas verticales de gasto por tag (macro + render en main.js) #}
+    {{ gasto_columns(data.panel) }}
+    {# Tarjeta 2: tasa de ahorro (micro, compacta) #}
+    <div class="fc-mini-card fc-savings-micro">
+      <div class="fc-mini-head">Tasa de ahorro · {{ data.panel.mes_nombre }}</div>
+      <div class="fc-savings">
+        <div class="fc-savings-pct {% if data.panel.tasa_ahorro >= 0 %}ok{% else %}bad{% endif %}">
+          {{ "%.0f"|format(data.panel.tasa_ahorro) }}%
+        </div>
+        <div class="fc-savings-bar">
+          <div class="fc-savings-fill {% if data.panel.tasa_ahorro < 0 %}bad{% endif %}"
+               style="width: {{ ([data.panel.tasa_ahorro|abs, 100])|min }}%"></div>
+        </div>
+        <div class="fc-savings-detail muted">
+          Ing. <b class="amount">{{ data.panel.ingresos | eur }}</b> · Gas. <b class="amount">{{ data.panel.gastos | eur }}</b>
+        </div>
+        {% if data.panel.tasa_ahorro >= 0 %}
+          <span class="fc-savings-badge ok">🟢 En verde (+{{ "%.0f"|format(data.panel.tasa_ahorro) }}%)</span>
+        {% else %}
+          <span class="fc-savings-badge bad">⚠️ Consumiendo ahorros ({{ "%.0f"|format(data.panel.tasa_ahorro) }}%)</span>
+        {% endif %}
+      </div>
+    </div>
+
+    {# Tarjeta 3: Real vs Previsto del mes (dos barras gordas apiladas) #}
+    {% set ing_r = data.panel.ingresos %}{% set ing_p = data.panel.ingresos_pendiente %}
+    {% set gas_r = data.panel.gastos %}{% set gas_p = data.panel.gastos_pendiente %}
+    {% set rvp_max = [ing_r + ing_p, gas_r + gas_p, 1] | max %}
+    <div class="fc-mini-card fc-rvp-card">
+      <div class="fc-mini-head">Real vs Previsto · {{ data.panel.mes_nombre }}</div>
+      <div class="fc-rvp">
+        <div class="fc-rvp-col">
+          <div class="fc-rvp-bar">
+            <div class="fc-rvp-real ing" style="height: {{ (ing_r / rvp_max * 100) }}%"
+                 title="Ingresos reales (en caja): {{ ing_r | eur }}"></div>
+            <div class="fc-rvp-prev ing" style="height: {{ (ing_p / rvp_max * 100) }}%"
+                 title="Ingresos previstos pendientes: {{ ing_p | eur }}"></div>
+          </div>
+          <div class="fc-rvp-lbl">Ingresos</div>
+          <div class="fc-rvp-amt ing">{{ (ing_r + ing_p) | eur }}</div>
+        </div>
+        <div class="fc-rvp-col">
+          <div class="fc-rvp-bar">
+            <div class="fc-rvp-real gas" style="height: {{ (gas_r / rvp_max * 100) }}%"
+                 title="Gastos reales (ya pasados): {{ gas_r | eur }}"></div>
+            <div class="fc-rvp-prev gas" style="height: {{ (gas_p / rvp_max * 100) }}%"
+                 title="Gastos previstos pendientes: {{ gas_p | eur }}"></div>
+          </div>
+          <div class="fc-rvp-lbl">Gastos</div>
+          <div class="fc-rvp-amt gas">{{ (gas_r + gas_p) | eur }}</div>
+        </div>
+      </div>
+      <div class="fc-rvp-legend">
+        <span><i class="fc-rvp-sw solid"></i>Real</span>
+        <span><i class="fc-rvp-sw hatch"></i>Previsto</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ===== PANEL: PREVISIONES DE TESORERÍA POR CUENTA ===== #}
+  {# Solo mostramos las cuentas que tienen cargos/ingresos en la ventana; las
+     que no tienen nada previsto no aportan información aquí. #}
+  {% if tesoreria and tesoreria.disponible %}
+  {% set sin_cargos = [] %}
+  {% for g in tesoreria.grupos %}{% for c in g.cuentas %}{% if not c.hay_alerta %}{% set _ = sin_cargos.append(c.alias) %}{% endif %}{% endfor %}{% endfor %}
+  <section class="fc-teso">
+    <header class="fc-teso-head">
+      <div>
+        <h2 class="fc-teso-title">Previsiones de Tesorería por cuenta</h2>
+        <span class="fc-teso-sub muted">Cargos e ingresos programados del mes en curso · conciliados con los movimientos reales (✅ pagado / ⏳ pendiente)</span>
+      </div>
+      {% if tesoreria.total_alertas %}
+        <span class="fc-teso-alertcount">🔔 {{ tesoreria.total_alertas }} cuenta(s) con movimiento pendiente</span>
+      {% else %}
+        <span class="fc-teso-alertcount ok">✔ Sin cargos pendientes este mes</span>
+      {% endif %}
+    </header>
+
+    {% if tesoreria.sin_pendientes %}
+      <div class="fc-teso-exito">✅ No hay movimientos pendientes en este mes</div>
+    {% endif %}
+
+    {% if tesoreria.total_alertas %}
+      <div class="fc-teso-grupos">
+      {% for g in tesoreria.grupos %}
+      {% set cuentas_alerta = g.cuentas | selectattr('hay_alerta') | list %}
+      {% if cuentas_alerta %}
+      <div class="fc-teso-grupo">
+        <div class="fc-teso-owner">{{ g.owner }}</div>
+        <div class="fc-teso-cards">
+          {% for c in cuentas_alerta %}
+          <div class="fc-teso-card {% if c.descubierto %}descubierto{% elif c.peligro_descubierto %}aviso{% else %}sano{% endif %}"
+               onclick="abrirCuenta({{ c.cuenta_id }})" role="button" tabindex="0"
+               title="Clic para ver el detalle de la conciliación">
+            <div class="fc-teso-card-top">
+              <span class="fc-teso-banco" style="background: {{ c.banco_color or '#64748b' }}">{{ c.banco_initial or '?' }}</span>
+              <span class="fc-teso-alias">{{ c.alias }}</span>
+              <span class="fc-teso-badge">
+                {% if c.n_pagados %}✅ {{ c.n_pagados }}{% endif %}{% if c.n_pendientes %} ⏳ {{ c.n_pendientes }}{% endif %}
+              </span>
+            </div>
+            <div class="fc-teso-saldo">
+              <span class="muted small">Saldo actual</span>
+              <b>{{ c.saldo | eur }}</b>
+            </div>
+            {% if c.peligro_descubierto %}
+              {% set inminente = c.dias_para_descubierto is not none and c.dias_para_descubierto <= 5 %}
+              {% if c.dias_para_descubierto is none %}{% set dias_txt = '' %}
+              {% elif c.dias_para_descubierto < 0 %}{% set dias_txt = ' (ya en negativo)' %}
+              {% elif c.dias_para_descubierto == 0 %}{% set dias_txt = ' (hoy)' %}
+              {% elif c.dias_para_descubierto == 1 %}{% set dias_txt = ' (mañana)' %}
+              {% else %}{% set dias_txt = ' (en ' ~ c.dias_para_descubierto ~ ' días)' %}{% endif %}
+              {% if inminente %}
+              <div class="fc-teso-peligro" title="El saldo cae por debajo de 0 en 5 días o menos">
+                🚨 <b>Peligro: Descubierto inminente</b> de {{ c.deficit_minimo | eur }}{% if c.fecha_descubierto %} el día <b>{{ c.fecha_descubierto }}</b>{{ dias_txt }}{% endif %}.
+              </div>
+              {% else %}
+              <div class="fc-teso-aviso" title="Se prevé un descubierto, pero aún hay margen de días para ingresar">
+                ⚠️ <b>Aviso:</b> se prevé descubierto de {{ c.deficit_minimo | eur }}{% if c.fecha_descubierto %} el día <b>{{ c.fecha_descubierto }}</b>{{ dias_txt }}{% endif %}.
+              </div>
+              {% endif %}
+            {% else %}
+              {# Tercer estado del semáforo: cuenta sana (saldo mínimo ≥ 0). #}
+              <div class="fc-teso-sano" title="El saldo se mantiene por encima de 0 todo el mes">
+                {% if not c.n_pagados and not c.n_pendientes %}
+                  ✅ <b>Saldo protegido.</b> Sin cargos previstos en esta ventana de tiempo.
+                {% else %}
+                  ✅ <b>Todo bajo control.</b> Tu saldo cubre de sobra todos los pagos de este mes.
+                {% endif %}
+              </div>
+            {% endif %}
+            <div class="fc-teso-cargos">
+              {# Resumen inteligente: X pagados | Y pendientes #}
+              <div class="fc-teso-resumen">
+                {% if c.n_pagados %}<span class="rs-pag">✅ {{ c.n_pagados }} pagados · {{ c.total_pagado | eur }}</span>{% endif %}
+                {% if c.n_pendientes %}<span class="rs-pend">⏳ {{ c.n_pendientes }} pendientes · {{ c.total_pendiente | eur }}</span>{% endif %}
+                {% if not c.n_pagados and not c.n_pendientes %}<span class="muted small">Sin cargos en la ventana</span>{% endif %}
+              </div>
+              <div class="fc-teso-proy {% if c.descubierto %}neg{% endif %}">
+                Saldo tras pendientes: <b>{{ c.saldo_proyectado | eur }}</b>
+              </div>
+              {% if c.deudas %}
+              <div class="fc-teso-subtitle">🏦 Deudas / Préstamos</div>
+              <ul class="fc-teso-next">
+                {% for p in c.deudas[:2] %}{{ teso_item(p) }}{% endfor %}
+              </ul>
+              {% if c.deudas | length > 2 %}<div class="fc-teso-mas">+{{ c.deudas | length - 2 }} más…</div>{% endif %}
+              {% endif %}
+              {% if c.programados %}
+              <div class="fc-teso-subtitle">🔁 Gastos / Ingresos Programados</div>
+              <ul class="fc-teso-next">
+                {% for p in c.programados[:2] %}{{ teso_item(p) }}{% endfor %}
+              </ul>
+              {% if c.programados | length > 2 %}<div class="fc-teso-mas">+{{ c.programados | length - 2 }} más…</div>{% endif %}
+              {% endif %}
+
+              {# ===== Próximos meses (gastos previstos aún sin movimiento) ===== #}
+              {% if c.futuros %}
+              <details class="fc-teso-futuros" onclick="event.stopPropagation()">
+                <summary>📅 Próximos meses · <b>{{ c.futuros_total | eur }}</b> previstos</summary>
+                {% for mes, items in c.futuros | groupby('mes_nombre') %}
+                <div class="fc-teso-futuros-mes">{{ mes }}</div>
+                <ul class="fc-teso-next">
+                  {% for p in items %}
+                  <li class="teso-item futuro">
+                    <span class="teso-ico">{{ '🏦' if p.origen == 'deuda' else '🔁' }}</span>
+                    <span class="fc-teso-next-fecha">{{ p.fecha_txt }}</span>
+                    <span class="fc-teso-next-nombre">{{ p.nombre }}</span>
+                    <span class="fc-teso-next-imp {% if p.es_ingreso %}ingreso{% else %}gasto{% endif %}">{% if p.es_ingreso %}+{% else %}−{% endif %}{{ p.importe | eur }}</span>
+                  </li>
+                  {% endfor %}
+                </ul>
+                {% endfor %}
+              </details>
+              {% endif %}
+
+              <div class="fc-teso-cta">Ver detalle completo →</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+      {% endfor %}
+      </div>
+    {% else %}
+      <div class="fc-teso-empty">
+        ✔ Ninguna cuenta tiene cargos ni ingresos programados este mes.
+      </div>
+    {% endif %}
+
+    {% if sin_cargos %}
+    <div class="fc-teso-footer muted small">
+      Sin movimientos previstos en la ventana: {{ sin_cargos | join(', ') }}.
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# ===== TABLA MENSUAL CON DESVIACIONES (Real vs Previsto) ===== #}
+  {# meses_anchor = mes actual si estamos en el año en curso, 0 si no
+     (para que ninguna columna se marque como "actual" en años no presentes). #}
+  {% set meses_anchor = data.mes_actual or 0 %}
+
+  {# Macro celda con dos líneas:
+       · Real    → texto oscuro, peso fuerte
+       · Previsto → texto gris atenuado (estimación)
+     Color de fondo según desviación (verde si en línea, rojo si te pasas).
+  #}
+  {% macro celda_desviacion(real, previsto, es_ingreso=false, tag_id=0, subtag_id=0, month=0, real_hasta=0, clickable=true) -%}
+    {%- set ha_previsto = previsto and previsto > 0 -%}
+    {%- if ha_previsto and real -%}
+      {%- if es_ingreso -%}
+        {%- set desv = real - previsto -%}
+      {%- else -%}
+        {%- set desv = previsto - real -%}
+      {%- endif -%}
+      {%- if desv >= 0 -%}
+        {%- set css = 'fc-ok' -%}
+      {%- else -%}
+        {%- set css = 'fc-alert' -%}
+      {%- endif -%}
+    {%- else -%}
+      {%- set css = '' -%}
+    {%- endif -%}
+    {%- set tipo = 'real' if month <= real_hasta else 'previsto' -%}
+    {%- set bloque = 'ingreso' if es_ingreso else 'gasto' -%}
+    {%- set hay_valor = real or previsto -%}
+    {%- set es_click = clickable and hay_valor and tag_id -%}
+    <td class="fc-num fc-cell {{ css }} {% if es_click %}fc-clickable{% endif %}"
+        title="Previsto: {{ '%.2f €'|format(previsto or 0) }} · Real: {{ '%.2f €'|format(real or 0) }}{% if es_click %} · clic para ver el detalle{% endif %}"
+        {% if es_click %}onclick="abrirCelda({{ tag_id }}, {{ subtag_id or 0 }}, {{ month }}, '{{ tipo }}', '{{ bloque }}')"{% endif %}>
+      {%- if hay_valor -%}
+        {%- if real -%}<div class="fc-real">{{ real | eur }}</div>{%- endif -%}
+        {%- if previsto -%}<div class="fc-previsto">{{ previsto | eur }}</div>{%- endif -%}
+      {%- endif -%}
+    </td>
+  {%- endmacro %}
+
+  <section class="fc-block">
+    <header class="fc-block-header">
+      <div class="fc-block-titlewrap">
+        <h2 class="fc-block-title">Vista mensual · Real vs Previsto</h2>
+        <button type="button" id="fcToggleAll" class="fc-toggle-all" onclick="toggleAllAcordeones()"
+                title="Expandir o colapsar todos los grupos de tags">▾ Expandir todo</button>
+      </div>
+      <span class="fc-block-summary muted">
+        <span class="legend-dot legend-ok"></span> bajo previsto (gasto) / sobre previsto (ingreso) ·
+        <span class="legend-dot legend-alert"></span> al revés
+      </span>
+    </header>
+    <div class="fc-table-wrap">
+      <table class="fc-table fc-table-readonly fc-table-acordeon">
+        <thead>
+          <tr>
+            <th class="fc-th-tag">Tag</th>
+            {% for m in data.meses %}
+              <th class="{% if loop.index == meses_anchor %}fc-th-actual{% elif loop.index < meses_anchor %}fc-th-pasado{% else %}fc-th-futuro{% endif %} {% if data.mes_sel and loop.index == data.mes_sel %}fc-th-selected{% endif %}">{{ m }}</th>
+            {% endfor %}
+            <th class="fc-th-total">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {# ===== INGRESOS ===== #}
+          <tr class="fc-section-row"><td colspan="14">Ingresos</td></tr>
+          {% for r in data.ingresos.rows %}
+          <tr class="{% if r.is_subtag %}fc-tr-sub fc-row-collapsable{% else %}fc-tr-parent{% endif %} {% if r.is_virtual %}fc-tr-virtual{% endif %} {% if r.es_transferencia %}fc-tr-transfer{% endif %}"
+              {% if r.is_subtag %}data-parent="ing-{{ r.parent_id }}"{% endif %}
+              {% if not r.is_subtag and not r.is_virtual %}data-acordeon="ing-{{ r.tag_id }}"{% endif %}>
+            <td class="fc-tag-cell"
+                {% if not r.is_subtag and not r.is_virtual %}onclick="toggleAcordeon('ing-{{ r.tag_id }}', this)"{% endif %}>
+              {% if r.is_subtag %}
+                <span class="fc-row-arrow">↳</span>
+              {% elif r.is_virtual %}
+                <span class="fc-virtual-marker">⚖</span>
+              {% else %}
+                <span class="fc-acordeon-arrow">▾</span>
+              {% endif %}
+              <span class="fc-tag-dot" style="background:{{ r.color }}"></span>{{ r.display_name }}
+              {% if r.es_transferencia %}
+                {% if data.transferencias.descuadre_anio %}
+                  <button type="button" class="fc-transfer-badge alerta js-transfer-badge"
+                          onclick="event.stopPropagation(); abrirConciliacion({{ year }}, null)"
+                          title="Pulsa para conciliar: buscar contrapartidas y ajustar transferencias">🔴 Descuadre {{ data.transferencias.balance_anio | eur }}</button>
+                {% else %}
+                  <span class="fc-transfer-badge ok js-transfer-badge" title="Las transferencias internas cuadran a 0">🟢 Cuadrado</span>
+                {% endif %}
+              {% endif %}
+            </td>
+            {% set ing_tag = r.parent_id if r.is_subtag else r.tag_id %}
+            {% set ing_sub = r.tag_id if r.is_subtag else 0 %}
+            {% for m in range(12) %}
+              {{ celda_desviacion(r.monthly_real[m], r.monthly_budget[m], es_ingreso=true,
+                                  tag_id=ing_tag, subtag_id=ing_sub, month=m+1,
+                                  real_hasta=data.real_hasta, clickable=not r.is_virtual) }}
+            {% endfor %}
+            <td class="fc-num fc-total">{{ r.real_total | eur }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="fc-subtotal">
+            <td>Subtotal ingresos</td>
+            {% for v in data.ingresos.totales_mes %}
+              <td class="fc-num">{{ v | eur }}</td>
+            {% endfor %}
+            <td class="fc-num fc-total">{{ data.ingresos.total_anio | eur }}</td>
+          </tr>
+
+          {# ===== GASTOS ===== #}
+          <tr class="fc-section-row"><td colspan="14">Gastos</td></tr>
+          {% for r in data.gastos.rows %}
+          <tr class="{% if r.is_subtag %}fc-tr-sub fc-row-collapsable{% else %}fc-tr-parent{% endif %} {% if r.es_transferencia %}fc-tr-transfer{% endif %}"
+              {% if r.is_subtag %}data-parent="gas-{{ r.parent_id }}"{% endif %}
+              {% if not r.is_subtag %}data-acordeon="gas-{{ r.tag_id }}"{% endif %}>
+            <td class="fc-tag-cell"
+                {% if not r.is_subtag %}onclick="toggleAcordeon('gas-{{ r.tag_id }}', this)"{% endif %}>
+              {% if r.is_subtag %}
+                <span class="fc-row-arrow">↳</span>
+              {% else %}
+                <span class="fc-acordeon-arrow">▾</span>
+              {% endif %}
+              <span class="fc-tag-dot" style="background:{{ r.color }}"></span>{{ r.display_name }}
+              {% if r.es_transferencia %}
+                {% if data.transferencias.descuadre_anio %}
+                  <button type="button" class="fc-transfer-badge alerta js-transfer-badge"
+                          onclick="event.stopPropagation(); abrirConciliacion({{ year }}, null)"
+                          title="Pulsa para conciliar: buscar contrapartidas y ajustar transferencias">🔴 Descuadre {{ data.transferencias.balance_anio | eur }}</button>
+                {% else %}
+                  <span class="fc-transfer-badge ok js-transfer-badge" title="Las transferencias internas cuadran a 0">🟢 Cuadrado</span>
+                {% endif %}
+              {% endif %}
+            </td>
+            {% set gas_tag = r.parent_id if r.is_subtag else r.tag_id %}
+            {% set gas_sub = r.tag_id if r.is_subtag else 0 %}
+            {% for m in range(12) %}
+              {{ celda_desviacion(r.monthly_real[m], r.monthly_budget[m], es_ingreso=false,
+                                  tag_id=gas_tag, subtag_id=gas_sub, month=m+1,
+                                  real_hasta=data.real_hasta, clickable=true) }}
+            {% endfor %}
+            <td class="fc-num fc-total">{{ r.real_total | eur }}</td>
+          </tr>
+          {% endfor %}
+          <tr class="fc-subtotal">
+            <td>Subtotal gastos</td>
+            {% for v in data.gastos.totales_mes %}
+              <td class="fc-num">{{ v | eur }}</td>
+            {% endfor %}
+            <td class="fc-num fc-total">{{ data.gastos.total_anio | eur }}</td>
+          </tr>
+
+          {# ===== CONTROL DE TRANSFERENCIAS INTERNAS (neteo) ===== #}
+          {% if data.transferencias.hay_transferencias %}
+          <tr id="fcTransferControl" class="fc-transfer-control {% if data.transferencias.descuadre_anio %}descuadre{% endif %}">
+            <td>
+              🔁 Transferencias internas (neteo)
+              {% if data.transferencias.descuadre_anio %}
+                <button type="button" class="fc-transfer-badge alerta js-transfer-badge"
+                        onclick="abrirConciliacion({{ year }}, null)"
+                        title="Pulsa para conciliar: buscar contrapartidas y ajustar transferencias">🔴 Descuadre {{ data.transferencias.balance_anio | eur }} · pulsa para conciliar</button>
+              {% else %}
+                <span class="fc-transfer-badge ok js-transfer-badge">🟢 Cuadrado (0,00 €)</span>
+              {% endif %}
+            </td>
+            {% for m in range(12) %}
+              {% set b = data.transferencias.balance_mes[m] %}
+              {% set hay = data.transferencias.ingresos_mes[m] or data.transferencias.gastos_mes[m] %}
+              <td class="fc-num js-transfer-cell {% if data.transferencias.descuadre_mes[m] %}fc-alert fc-transfer-clickable{% elif hay %}fc-ok{% endif %}"
+                  data-month="{{ m+1 }}"
+                  {% if data.transferencias.descuadre_mes[m] %}onclick="abrirConciliacion({{ year }}, {{ m+1 }})"{% endif %}
+                  title="Traspasos {{ data.meses[m] }}: +{{ '%.2f'|format(data.transferencias.ingresos_mes[m]) }} / -{{ '%.2f'|format(data.transferencias.gastos_mes[m]) }}{% if data.transferencias.descuadre_mes[m] %} · pulsa para conciliar{% endif %}">
+                {% if hay %}{{ "%.0f"|format(b) }}&nbsp;€{% endif %}
+              </td>
+            {% endfor %}
+            <td class="fc-num fc-total js-transfer-total {% if data.transferencias.descuadre_anio %}negative{% endif %}">{{ "%.0f"|format(data.transferencias.balance_anio) }}&nbsp;€</td>
+          </tr>
+          {% endif %}
+
+          {# ===== KPI: BENEFICIO NETO MENSUAL (flujo de caja limpio) ===== #}
+          {% if data.beneficio %}
+          <tr class="fc-beneficio-row">
+            <td>💸 Beneficio neto mensual</td>
+            {% for m in range(12) %}
+              {% set v = data.beneficio.mes[m] %}
+              <td class="fc-num fc-beneficio {% if v > 0 %}pos{% elif v < 0 %}neg{% endif %}"
+                  title="{% if data.beneficio.es_real[m] %}Real: ingresos − gastos de este mes{% else %}Previsto: ingresos − gastos estimados (incluye deudas y gastos fijos){% endif %}">
+                {{ "%.0f"|format(v) }}&nbsp;€
+              </td>
+            {% endfor %}
+            <td class="fc-num fc-total fc-beneficio {% if data.beneficio.anio > 0 %}pos{% elif data.beneficio.anio < 0 %}neg{% endif %}">{{ "%.0f"|format(data.beneficio.anio) }}&nbsp;€</td>
+          </tr>
+          {% endif %}
+
+          {# ===== KPI: SALDO REAL ACUMULADO + PREVISTO PROYECTADO =====
+               Lógica temporal (anchor = índice 0-based del mes vigente):
+                 · Pasado  (m < anchor): solo Saldo real acumulado (cierre del mes).
+                 · Presente (m == anchor): AMBOS — real (badge ● ahora) + proyectado fin de mes.
+                 · Futuro  (m > anchor): solo Saldo previsto proyectado (dominó). #}
+          {% if data.saldos and data.saldos.disponible %}
+          {% set anchor = data.saldos.anchor %}
+          <tr class="fc-saldo-row fc-saldo-real">
+            <td>💰 Saldo real acumulado</td>
+            {% for m in range(12) %}
+              {% set v = data.saldos.real_acumulado[m] %}
+              {# Solo pasado y presente (m <= anchor). El futuro queda en blanco. #}
+              <td class="fc-num {% if v is not none and v < 0 %}negative{% endif %}">
+                {% if m <= anchor and v is not none %}
+                  {{ "%.0f"|format(v) }}&nbsp;€{% if m == anchor %} <span class="fc-saldo-now" title="Saldo Total Consolidado: dinero real disponible hoy en todas las cuentas">● ahora</span>{% endif %}
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="fc-num fc-total">{{ "%.0f"|format(data.saldos.base) }}&nbsp;€</td>
+          </tr>
+          <tr class="fc-saldo-row fc-saldo-proy">
+            <td>📈 Saldo previsto proyectado</td>
+            {% for m in range(12) %}
+              {% set v = data.saldos.proyectado[m] %}
+              {# Solo presente y futuro (m >= anchor). El pasado queda en blanco. #}
+              <td class="fc-num {% if v is not none and v < 0 %}negative{% endif %}">
+                {% if m >= anchor and v is not none %}
+                  {{ "%.0f"|format(v) }}&nbsp;€{% if m == anchor %} <span class="fc-saldo-eom" title="Proyección a fin de mes = saldo de hoy + ingresos pendientes − gastos pendientes">fin de mes</span>{% endif %}
+                {% endif %}
+              </td>
+            {% endfor %}
+            <td class="fc-num fc-total {% if data.saldos.fin_anio < 0 %}negative{% endif %}">{{ "%.0f"|format(data.saldos.fin_anio) }}&nbsp;€</td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# ===== MODAL GENÉRICO DE AUDITORÍA (drill-down) ===== #}
+  <div id="fcModal" class="fc-modal-overlay" hidden onclick="if(event.target===this)cerrarModal()">
+    <div class="fc-modal" role="dialog" aria-modal="true">
+      <header class="fc-modal-head">
+        <div>
+          <h3 id="fcModalTitulo" class="fc-modal-title">Detalle</h3>
+          <div id="fcModalSub" class="fc-modal-sub muted"></div>
+        </div>
+        <button type="button" class="fc-modal-close" onclick="cerrarModal()" aria-label="Cerrar">✕</button>
+      </header>
+      <div class="fc-modal-toolbar">
+        <input type="text" id="fcModalBuscar" class="fc-modal-search" placeholder="🔍 Filtrar…" oninput="filtrarModal()">
+        <span id="fcModalTotal" class="fc-modal-total"></span>
+      </div>
+      <div id="fcModalBody" class="fc-modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ---------- Modal de auditoría (drill-down) ---------- */
+    let _modalData = null;
+    let _modalDirty = false;            // ¿se ha re-etiquetado algo?
+    let _modalBloqueFin = null;         // 'gasto' | 'ingreso' (convención de signo)
+    /* _eur() y _esc() son globales (static/js/main.js). */
+
+    // Tags para los selectores inline (mismos datos que la vista de Cuentas).
+    const FC_TAGS_PADRES = {{ tags_padres|tojson }};
+    const FC_SUBTAGS_POR_PARENT = {{ subtags_por_parent|tojson }};
+    const _FC_ASIGNAR_URL = id => "{{ url_for('tags.tag_movimiento_asignar', tx_id=0) }}".replace('/0/', '/' + id + '/');
+
+    function _fcTagOpts(sel) {
+      let h = '<option value="">— Sin tag —</option>';
+      for (const t of FC_TAGS_PADRES) h += '<option value="' + t.id + '"' + (t.id == sel ? ' selected' : '') + '>' + _esc(t.display_name) + '</option>';
+      return h;
+    }
+    function _fcSubOpts(parentId, sel) {
+      let h = '<option value="">— Sin subtag —</option>';
+      const subs = (parentId && FC_SUBTAGS_POR_PARENT[parentId]) ? FC_SUBTAGS_POR_PARENT[parentId] : [];
+      for (const s of subs) h += '<option value="' + s.id + '"' + (s.id == sel ? ' selected' : '') + '>' + _esc(s.display_name) + '</option>';
+      return h;
+    }
+
+    function cerrarModal() {
+      document.getElementById('fcModal').hidden = true;
+      document.body.style.overflow = '';
+      // Si se re-etiquetó algo, recargamos para que la matriz refleje los cambios.
+      if (_modalDirty) {
+        _modalDirty = false;
+        window.reloadKeepingScroll ? window.reloadKeepingScroll() : window.location.reload();
+      }
+    }
+
+    function _abrirURL(url) {
+      _modalDirty = false;
+      const ov = document.getElementById('fcModal');
+      const body = document.getElementById('fcModalBody');
+      document.getElementById('fcModalTitulo').textContent = 'Cargando…';
+      document.getElementById('fcModalSub').textContent = '';
+      document.getElementById('fcModalTotal').textContent = '';
+      document.getElementById('fcModalBuscar').value = '';
+      body.innerHTML = '<div class="fc-modal-loading">Cargando detalle…</div>';
+      ov.hidden = false;
+      document.body.style.overflow = 'hidden';
+      fetch(url)
+        .then(r => r.json())
+        .then(data => { _modalData = data; _pintarModal(data); })
+        .catch(() => { body.innerHTML = '<div class="fc-modal-empty">No se pudo cargar el detalle.</div>'; });
+    }
+
+    function abrirCelda(tagId, subtagId, month, tipo, bloque) {
+      const params = new URLSearchParams({
+        year: {{ year }}, month: month, tag_id: tagId, tipo: tipo, bloque: bloque
+      });
+      if (subtagId) params.set('subtag_id', subtagId);
+      _abrirURL("{{ url_for('forecast.forecast_api_celda') }}?" + params.toString());
+    }
+
+    const _CUENTA_BASE = "{{ url_for('forecast.forecast_api_cuenta', cuenta_id=0) }}".slice(0, -1);
+    function abrirCuenta(cuentaId) {
+      _abrirURL(_CUENTA_BASE + cuentaId);
+    }
+
+    function _pintarModal(data) {
+      document.getElementById('fcModalTitulo').textContent = data.titulo || 'Detalle';
+      document.getElementById('fcModalSub').textContent = data.subtitulo || '';
+      let totalTxt = 'Total: ' + _eur(data.total);
+      if (data.tipo === 'cuenta' && data.saldo !== undefined) {
+        totalTxt = 'Saldo ' + _eur(data.saldo) + ' → tras cargos ' + _eur(data.saldo_proyectado);
+      }
+      _modalBloqueFin = data.bloque_financiero || null;
+      const totalEl = document.getElementById('fcModalTotal');
+      totalEl.textContent = totalTxt;
+      totalEl.className = 'fc-modal-total' + (data.descubierto ? ' neg' : '');
+
+      const body = document.getElementById('fcModalBody');
+      const bloques = data.bloques || [];
+      if (!bloques.length) {
+        body.innerHTML = '<div class="fc-modal-empty">Sin datos para esta celda.</div>';
+        return;
+      }
+      let html = '';
+      for (const b of bloques) {
+        const dot = b.color
+          ? '<span class="fc-modal-dot" style="background:' + b.color + '"></span>'
+          : (b.icono ? b.icono + ' ' : '');
+        html += '<div class="fc-modal-block" data-block="' + b.clave + '">';
+        html += '<div class="fc-modal-block-head"><span>' + dot + b.titulo +
+                ' <span class="fc-modal-count">(' + b.n + ')</span></span>' +
+                '<span class="fc-modal-block-total">' + _eur(b.total) + '</span></div>';
+        html += '<ul class="fc-modal-list">';
+        for (const it of b.items) {
+          const fecha = it.fecha ? '<span class="fc-modal-fecha">' + it.fecha + '</span>' : '';
+          // Edición inline solo en movimientos reales (con id de transacción).
+          let edit = '';
+          if (it.editable && it.id) {
+            edit = '<div class="fc-modal-item-tags">' +
+              '<select class="fc-mini-select fc-mov-tag" onchange="fcMovTagChange(this)">' + _fcTagOpts(it.tag_id) + '</select>' +
+              '<select class="fc-mini-select fc-mov-sub" onchange="fcMovSubChange(this)"' + (it.tag_id ? '' : ' disabled') + '>' + _fcSubOpts(it.tag_id, it.subtag_id) + '</select>' +
+              '</div>';
+          }
+          const attrs = (it.editable && it.id)
+            ? ' data-tx="' + it.id + '" data-imp="' + it.importe + '"' : '';
+          html += '<li class="fc-modal-item"' + attrs + '>' +
+                    '<div class="fc-modal-item-main"><span class="fc-modal-item-nombre">' + it.nombre + '</span>' +
+                    '<span class="fc-modal-item-det muted">' + (it.detalle || '') + ' ' + fecha + '</span></div>' +
+                    edit +
+                    '<span class="fc-modal-item-imp">' + _eur(it.importe) + '</span>' +
+                  '</li>';
+        }
+        html += '</ul></div>';
+      }
+      body.innerHTML = html;
+    }
+
+    /* ---------- Edición inline de tags dentro del modal ---------- */
+    function fcMovTagChange(sel) {
+      const li = sel.closest('.fc-modal-item');
+      const sub = li.querySelector('.fc-mov-sub');
+      sub.innerHTML = _fcSubOpts(sel.value, null);
+      sub.disabled = !sel.value;
+      _fcGuardarMov(li, sel.value, '');
+    }
+    function fcMovSubChange(sel) {
+      const li = sel.closest('.fc-modal-item');
+      const tagId = li.querySelector('.fc-mov-tag').value;
+      _fcGuardarMov(li, tagId, sel.value);
+    }
+
+    function _fcGuardarMov(li, tagId, subId) {
+      const txId = li.dataset.tx;
+      if (!txId) return;
+      fetch(_FC_ASIGNAR_URL(txId), {
+        method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({tag_id: tagId || null, subtag_id: subId || null}),
+      }).then(r => r.json()).then(res => {
+        if (res.error) { alert('Error: ' + res.error); return; }
+        _modalDirty = true;
+        // El movimiento ya no pertenece a esta categoría → quitar fila + restar del total.
+        const imp = parseFloat(li.dataset.imp) || 0;
+        li.classList.add('fc-modal-item-out');
+        setTimeout(() => { li.style.display = 'none'; _fcRecalcularTotal(); }, 280);
+      }).catch(() => alert('No se pudo guardar el cambio.'));
+    }
+
+    function _fcRecalcularTotal() {
+      // Suma de los importes de las filas editables aún visibles, con la
+      // convención de la celda (gasto = −suma natural; ingreso = suma).
+      let suma = 0;
+      document.querySelectorAll('#fcModalBody .fc-modal-item[data-tx]').forEach(li => {
+        if (li.style.display === 'none') return;
+        suma += parseFloat(li.dataset.imp) || 0;
+      });
+      const total = (_modalBloqueFin === 'gasto') ? -suma : suma;
+      const totalEl = document.getElementById('fcModalTotal');
+      totalEl.textContent = 'Total: ' + _eur(Math.round(total * 100) / 100);
+    }
+
+    function filtrarModal() {
+      const q = document.getElementById('fcModalBuscar').value.trim().toLowerCase();
+      document.querySelectorAll('#fcModalBody .fc-modal-block').forEach(block => {
+        let visibles = 0;
+        block.querySelectorAll('.fc-modal-item').forEach(li => {
+          const txt = li.textContent.toLowerCase();
+          const match = !q || txt.includes(q);
+          li.style.display = match ? '' : 'none';
+          if (match) visibles++;
+        });
+        block.style.display = visibles ? '' : 'none';
+      });
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !document.getElementById('fcModal').hidden) cerrarModal();
+    });
+
+    /* Acordeón parent ↔ subtags: click en parent oculta/muestra sus subtags. */
+    function toggleAcordeon(acordeonId, headerCell) {
+      const subRows = document.querySelectorAll(`tr[data-parent="${acordeonId}"]`);
+      if (!subRows.length) return;
+      const collapsed = subRows[0].classList.toggle('fc-collapsed');
+      // Repetir en todas las filas (todas comparten estado)
+      subRows.forEach(r => {
+        if (collapsed) r.classList.add('fc-collapsed');
+        else r.classList.remove('fc-collapsed');
+      });
+      // Cambiar flecha ▾/▸
+      const arrow = headerCell.querySelector('.fc-acordeon-arrow');
+      if (arrow) arrow.textContent = collapsed ? '▸' : '▾';
+    }
+
+    /* Expandir / colapsar TODOS los grupos de golpe. Si hay alguno expandido,
+       colapsa todo; si están todos colapsados, los expande. */
+    function toggleAllAcordeones() {
+      const subs = document.querySelectorAll('tr[data-parent]');
+      if (!subs.length) return;
+      const algunaVisible = Array.from(subs).some(r => !r.classList.contains('fc-collapsed'));
+      const colapsar = algunaVisible;
+      subs.forEach(r => r.classList.toggle('fc-collapsed', colapsar));
+      document.querySelectorAll('tr[data-acordeon]').forEach(tr => {
+        const id = tr.getAttribute('data-acordeon');
+        const arrow = tr.querySelector('.fc-acordeon-arrow');
+        if (arrow && document.querySelector(`tr[data-parent="${id}"]`))
+          arrow.textContent = colapsar ? '▸' : '▾';
+      });
+      const btn = document.getElementById('fcToggleAll');
+      if (btn) btn.textContent = colapsar ? '▸ Expandir todo' : '▾ Colapsar todo';
+    }
+  </script>
+
+  {# ===== MODAL DE CONCILIACIÓN Y AJUSTE DE TRANSFERENCIAS ===== #}
+  <div id="concModal" class="fc-modal-overlay" hidden onclick="if(event.target===this)cerrarConc()">
+    <div class="fc-modal conc-modal" role="dialog" aria-modal="true">
+      <header class="fc-modal-head">
+        <div>
+          <h3 class="fc-modal-title">🔁 Buscador de Contrapartidas y Ajuste de Transferencias</h3>
+          <div id="concSub" class="fc-modal-sub muted"></div>
+        </div>
+        <button type="button" class="fc-modal-close" onclick="cerrarConc()" aria-label="Cerrar">✕</button>
+      </header>
+      <div id="concStatus" class="conc-status"></div>
+      <div id="concBody" class="fc-modal-body conc-body"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ====== Conciliación de transferencias internas ====== */
+    let _concCtx = { year: {{ year }}, month: null };
+    const _CONC_API   = "{{ url_for('forecast.forecast_api_conciliacion') }}";
+    const _CONC_BUSCAR= "{{ url_for('forecast.forecast_api_conciliacion_buscar') }}";
+    const _CONC_LINK  = "{{ url_for('forecast.forecast_conciliacion_vincular') }}";
+    const _CONC_ADJ   = "{{ url_for('forecast.forecast_conciliacion_ajuste') }}";
+    const _MESES = {{ data.meses | tojson }};
+    /* _esc() es global (static/js/main.js). */
+
+    function cerrarConc() {
+      document.getElementById('concModal').hidden = true;
+      document.body.style.overflow = '';
+    }
+
+    function abrirConciliacion(year, month) {
+      _concCtx = { year: year, month: (month || null) };
+      const ov = document.getElementById('concModal');
+      document.getElementById('concBody').innerHTML =
+        '<div class="fc-modal-loading">Rastreando movimientos…</div>';
+      document.getElementById('concStatus').innerHTML = '';
+      const periodo = month ? (_MESES[month - 1] + ' ' + year) : ('todo ' + year);
+      document.getElementById('concSub').textContent = 'Periodo analizado: ' + periodo;
+      ov.hidden = false;
+      document.body.style.overflow = 'hidden';
+      _cargarConciliacion();
+    }
+
+    function _cargarConciliacion() {
+      const p = new URLSearchParams({ year: _concCtx.year });
+      if (_concCtx.month) p.set('month', _concCtx.month);
+      fetch(_CONC_API + '?' + p.toString())
+        .then(r => r.json())
+        .then(_pintarConc)
+        .catch(() => {
+          document.getElementById('concBody').innerHTML =
+            '<div class="fc-modal-empty">No se pudo cargar la conciliación.</div>';
+        });
+    }
+
+    function _pintarConc(data) {
+      _refrescarNeteo(data.neteo);
+      const st = document.getElementById('concStatus');
+      const n = data.neteo || {};
+      st.className = 'conc-status ' + (n.descuadre ? 'descuadre' : 'ok');
+      st.innerHTML = (n.descuadre ? '🔴' : '🟢') +
+        ' Neteo del año ' + data.year + ': <b>' + _eur(n.balance) + '</b>' +
+        (n.descuadre ? ' — faltan contrapartidas' : ' — cuadrado');
+
+      const huer = data.huerfanos || [];
+      let html = '';
+
+      /* ----- Sección A: huérfanos del periodo (+ Sección B anidada) ----- */
+      html += '<section class="conc-section">' +
+              '<h4 class="conc-h">🅰️ Movimientos huérfanos ' +
+              '<span class="conc-count">(' + huer.length + ')</span>' +
+              '<span class="conc-help">traspasos sin pareja confirmada — culpables del descuadre</span></h4>';
+      if (!huer.length) {
+        html += '<div class="fc-modal-empty">No quedan huérfanos en este periodo. 🎉</div>';
+      } else {
+        for (const h of huer) html += _renderHuerfano(h);
+      }
+      html += '</section>';
+
+      /* ----- Sección C: búsqueda libre ----- */
+      const opts = huer.map(h =>
+        '<option value="' + h.id + '">' + _eur(h.importe) + ' · ' + h.fecha + '</option>').join('');
+      html += '<section class="conc-section">' +
+        '<h4 class="conc-h">🅲 Búsqueda libre en el histórico ' +
+        '<span class="conc-help">por si el banco liquidó el traspaso otro día</span></h4>' +
+        '<div class="conc-search">' +
+          '<input type="number" step="0.01" id="concImporte" placeholder="Importe (€)" class="conc-input">' +
+          '<input type="date" id="concDesde" class="conc-input" title="Desde">' +
+          '<input type="date" id="concHasta" class="conc-input" title="Hasta">' +
+          '<button type="button" class="btn btn-sm" onclick="buscarLibre()">🔍 Buscar</button>' +
+        '</div>' +
+        (huer.length ? '<div class="conc-link-target">Vincular resultado al huérfano: ' +
+            '<select id="concTarget" class="conc-input">' + opts + '</select></div>' : '') +
+        '<div id="concResultados" class="conc-results"></div>' +
+      '</section>';
+
+      document.getElementById('concBody').innerHTML = html;
+    }
+
+    function _renderHuerfano(h) {
+      const cands = h.candidatos || [];
+      let c = '<div class="conc-orphan" data-id="' + h.id + '">' +
+        '<div class="conc-orphan-head">' +
+          '<div class="conc-orphan-main">' +
+            '<span class="conc-amount ' + (h.importe < 0 ? 'neg' : 'pos') + '">' + _eur(h.importe) + '</span>' +
+            '<span class="conc-meta">' + _esc(h.cuenta) + ' · ' + h.fecha + '</span>' +
+            '<span class="conc-concepto muted">' + _esc(h.concepto) + '</span>' +
+          '</div>' +
+          '<button type="button" class="conc-btn conc-btn-adjust" onclick="forzarAjuste(' + h.id + ', this)" ' +
+            'title="Crea una contrapartida técnica virtual por ' + _eur(-h.importe) + ' que netea este movimiento a 0">' +
+            '⚖️ Forzar ajuste</button>' +
+        '</div>';
+      /* Sección B: candidatos de signo inverso */
+      c += '<div class="conc-cands"><div class="conc-cands-h">🅱️ Candidatos de signo inverso ' +
+           '<span class="conc-count">(' + cands.length + ')</span></div>';
+      if (!cands.length) {
+        c += '<div class="conc-cands-empty muted">Sin candidatos en el histórico. Usa ⚖️ o la búsqueda libre.</div>';
+      } else {
+        for (const cd of cands) {
+          const flag = cd.ya_es_transferencia
+            ? '<span class="conc-tag conc-tag-warn" title="Ya está tageado como transferencia: vincular solo documenta la pareja, no cambia el balance">ya es transferencia</span>'
+            : '<span class="conc-tag conc-tag-ok" title="Se re-etiquetará a Entre cuentas y reducirá el descuadre">re-etiquetará → reduce descuadre</span>';
+          const exact = cd.exacto ? '<span class="conc-tag conc-tag-exact">exacto</span>'
+                                  : '<span class="conc-tag">Δ ' + _eur(cd.delta) + '</span>';
+          c += '<div class="conc-row">' +
+            '<div class="conc-row-main">' +
+              '<span class="conc-amount ' + (cd.importe < 0 ? 'neg' : 'pos') + '">' + _eur(cd.importe) + '</span>' +
+              '<span class="conc-meta">' + _esc(cd.cuenta) + ' · ' + cd.fecha + '</span>' +
+              '<span class="conc-concepto muted">' + _esc(cd.concepto) + '</span>' +
+              exact + ' ' + flag +
+            '</div>' +
+            '<button type="button" class="conc-btn conc-btn-link" onclick="vincularPareja(' + h.id + ',' + cd.id + ', this)">🔗 Vincular</button>' +
+          '</div>';
+        }
+      }
+      c += '</div></div>';
+      return c;
+    }
+
+    function _accion(url, payload, btn, label) {
+      if (btn) { btn.disabled = true; btn.dataset.txt = btn.textContent; btn.textContent = '⏳ ' + label; }
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.json()).then(res => {
+        if (res.error) { alert('Error: ' + res.error); if (btn) { btn.disabled = false; btn.textContent = btn.dataset.txt; } return; }
+        if (res.neteo) _refrescarNeteo(res.neteo);
+        _cargarConciliacion();   // recarga asíncrona del modal (huérfanos y estado)
+      }).catch(() => {
+        alert('No se pudo completar la acción.');
+        if (btn) { btn.disabled = false; btn.textContent = btn.dataset.txt; }
+      });
+    }
+
+    function vincularPareja(txId, contraId, btn) {
+      _accion(_CONC_LINK, { tx_id: txId, contraparte_id: contraId }, btn, 'Vinculando');
+    }
+    function vincularLibre(contraId, btn) {
+      const sel = document.getElementById('concTarget');
+      if (!sel || !sel.value) { alert('Selecciona primero el huérfano al que vincular.'); return; }
+      vincularPareja(parseInt(sel.value, 10), contraId, btn);
+    }
+    function forzarAjuste(txId, btn) {
+      if (!confirm('¿Crear una contrapartida técnica virtual para netear este movimiento a 0,00 €? Se registra en la cuenta «Ajustes técnicos (apertura)» y no toca tus cuentas reales.')) return;
+      _accion(_CONC_ADJ, { tx_id: txId }, btn, 'Ajustando');
+    }
+
+    function buscarLibre() {
+      const imp = document.getElementById('concImporte').value;
+      if (!imp) { alert('Indica un importe a buscar.'); return; }
+      const p = new URLSearchParams({ importe: imp });
+      const d = document.getElementById('concDesde').value;
+      const h = document.getElementById('concHasta').value;
+      if (d) p.set('desde', d);
+      if (h) p.set('hasta', h);
+      const cont = document.getElementById('concResultados');
+      cont.innerHTML = '<div class="fc-modal-loading">Buscando…</div>';
+      fetch(_CONC_BUSCAR + '?' + p.toString()).then(r => r.json()).then(data => {
+        const res = data.resultados || [];
+        if (!res.length) { cont.innerHTML = '<div class="conc-cands-empty muted">Sin resultados.</div>'; return; }
+        const sel = document.getElementById('concTarget');
+        let html = '';
+        for (const cd of res) {
+          const flag = cd.ya_es_transferencia
+            ? '<span class="conc-tag conc-tag-warn">ya es transferencia</span>'
+            : '<span class="conc-tag conc-tag-ok">re-etiquetará</span>';
+          const linkBtn = sel
+            ? '<button type="button" class="conc-btn conc-btn-link" onclick="vincularLibre(' + cd.id + ', this)">🔗 Vincular</button>'
+            : '';
+          html += '<div class="conc-row">' +
+            '<div class="conc-row-main">' +
+              '<span class="conc-amount ' + (cd.importe < 0 ? 'neg' : 'pos') + '">' + _eur(cd.importe) + '</span>' +
+              '<span class="conc-meta">' + _esc(cd.cuenta) + ' · ' + cd.fecha + '</span>' +
+              '<span class="conc-concepto muted">' + _esc(cd.concepto) + '</span> ' + flag +
+            '</div>' + linkBtn +
+          '</div>';
+        }
+        cont.innerHTML = html;
+      }).catch(() => { cont.innerHTML = '<div class="conc-cands-empty">Error en la búsqueda.</div>'; });
+    }
+
+    /* Refresca badges y fila de control del Forecast sin recargar la página. */
+    function _refrescarNeteo(neteo) {
+      if (!neteo) return;
+      const desc = neteo.descuadre;
+      document.querySelectorAll('.js-transfer-badge').forEach(el => {
+        el.classList.toggle('alerta', desc);
+        el.classList.toggle('ok', !desc);
+        el.textContent = desc ? ('🔴 Descuadre ' + _eur(neteo.balance)) : '🟢 Cuadrado';
+      });
+      const ctrl = document.getElementById('fcTransferControl');
+      if (ctrl) ctrl.classList.toggle('descuadre', desc);
+      const total = document.querySelector('.js-transfer-total');
+      if (total) {
+        total.textContent = Math.round(neteo.balance) + ' €';
+        total.classList.toggle('negative', desc);
+      }
+      if (neteo.balance_mes) {
+        neteo.balance_mes.forEach((b, i) => {
+          const cell = document.querySelector('.js-transfer-cell[data-month="' + (i + 1) + '"]');
+          if (!cell) return;
+          const alerta = Math.abs(b) >= 0.01;
+          cell.classList.toggle('fc-alert', alerta);
+          cell.classList.toggle('fc-transfer-clickable', alerta);
+          if (b !== 0 || cell.textContent.trim()) cell.textContent = Math.round(b) + ' €';
+          if (alerta) cell.setAttribute('onclick', 'abrirConciliacion(' + _concCtx.year + ',' + (i + 1) + ')');
+          else cell.removeAttribute('onclick');
+        });
+      }
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !document.getElementById('concModal').hidden) cerrarConc();
+    });
+  </script>
+
+{# ============================================================== #}
+{# MODO EDITAR #}
+{# ============================================================== #}
+{% else %}
+
+  <form method="post" action="{{ url_for('forecast.forecast_save') }}" class="fc-edit-form">
+    <input type="hidden" name="year" value="{{ year }}">
+
+    <div class="fc-edit-header">
+      <div>
+        <h2 style="margin:0">Editar presupuestos · {{ year }}</h2>
+        <p class="muted small" style="margin:0.2rem 0 0">
+          Introduce el importe presupuestado para cada tag y mes. Tabular con TAB. Deja vacío o 0 para no presupuestar.
+        </p>
+      </div>
+      <button type="submit" class="btn btn-primary">Guardar cambios</button>
+    </div>
+
+    <div class="fc-table-wrap">
+      <table class="fc-table fc-table-edit">
+        <thead>
+          <tr>
+            <th class="fc-th-tag">Tag</th>
+            <th>Tipo</th>
+            {% for m in data.meses %}<th>{{ m }}</th>{% endfor %}
+            <th class="fc-th-total">Total año</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="fc-section-row"><td colspan="15">Ingresos</td></tr>
+          {% for r in data.ingresos.rows %}
+            {% include "partials/_fc_row_edit.html" %}
+          {% endfor %}
+
+          <tr class="fc-section-row"><td colspan="15">Gastos</td></tr>
+          {% for r in data.gastos.rows %}
+            {% include "partials/_fc_row_edit.html" %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {# ===== Conceptos nuevos → gastos programados huérfanos ===== #}
+    <div class="fc-nc-card">
+      <div class="fc-nc-head">
+        <div>
+          <h3 class="fc-nc-title">➕ Programar gastos fijos nuevos para {{ year }}</h3>
+          <p class="muted small" style="margin:0.2rem 0 0">
+            Escribe un concepto y sus importes por mes. Se crearán como conceptos programados
+            <b>«pendientes de configurar»</b> (luego les asignas tag y cuenta sin re-teclear los importes).
+          </p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="ncAddRow()">+ Añadir fila</button>
+      </div>
+      <div class="fc-nc-table-wrap">
+        <table class="fc-nc-table">
+          <thead>
+            <tr><th class="fc-nc-th-name">Concepto</th>{% for m in data.meses %}<th>{{ m }}</th>{% endfor %}</tr>
+          </thead>
+          <tbody id="nc-body">
+            <tr class="fc-nc-row">
+              <td><input type="text" name="nc_nombre" placeholder="Ej. Seguro hogar"></td>
+              {% for m in range(12) %}<td><input type="number" step="0.01" min="0" name="nc_m{{ m+1 }}" class="fc-nc-input" placeholder="0"></td>{% endfor %}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <script>
+      function ncAddRow() {
+        const body = document.getElementById('nc-body');
+        const clone = body.querySelector('.fc-nc-row').cloneNode(true);
+        clone.querySelectorAll('input').forEach(i => i.value = '');
+        body.appendChild(clone);
+      }
+
+      /* Copiar el valor de Enero (b_<tag>_1) a Feb–Dic de la misma fila y
+         recalcular el total en vivo. Útil para gastos fijos (alquiler, etc.). */
+      function fcCopiarFila(tagId) {
+        const ene = document.querySelector(`input[name="b_${tagId}_1"]`);
+        if (!ene) return;
+        const val = ene.value;
+        for (let m = 2; m <= 12; m++) {
+          const inp = document.querySelector(`input[name="b_${tagId}_${m}"]`);
+          if (inp) { inp.value = val; inp.dispatchEvent(new Event('input', {bubbles: true})); }
+        }
+        fcRecalcTotal(tagId);
+      }
+      /* Recalcula el total anual de una fila (suma de sus 12 inputs) en vivo. */
+      function fcRecalcTotal(tagId) {
+        let total = 0;
+        for (let m = 1; m <= 12; m++) {
+          const inp = document.querySelector(`input[name="b_${tagId}_${m}"]`);
+          if (inp) total += parseFloat((inp.value || '0').replace(',', '.')) || 0;
+        }
+        const cell = document.querySelector(`[data-row-total="${tagId}"]`);
+        if (cell) cell.textContent = String(Math.round(total));
+      }
+    </script>
+
+    <div class="fc-edit-footer">
+      <a href="{{ url_for('forecast.forecast_view', year=year, modo='dashboard') }}" class="btn btn-ghost">Cancelar</a>
+      <button type="submit" class="btn btn-primary">Guardar cambios</button>
+    </div>
+  </form>
+
+{% endif %}
+{% endblock %}

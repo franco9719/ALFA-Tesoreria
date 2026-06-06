@@ -1,0 +1,653 @@
+{% extends "base.html" %}
+{% block title %}Tags · ALFA{% endblock %}
+
+{% macro toggle_form(action_url, name_field, current_value, color_class, title_on, title_off, disabled=False) %}
+  <form method="post" action="{{ action_url }}" style="display:inline">
+    <input type="hidden" name="{{ name_field }}" value="{% if current_value %}0{% else %}1{% endif %}">
+    <button type="submit" class="tags-toggle {% if current_value %}{{ color_class }}{% else %}off{% endif %}{% if disabled %} is-disabled{% endif %}"
+            {% if disabled %}disabled title="No disponible: el tag ya está marcado con el tipo contrario."{% else %}title="{% if current_value %}{{ title_on }}{% else %}{{ title_off }}{% endif %}"{% endif %}>
+      <span class="tags-toggle-slider"></span>
+    </button>
+  </form>
+{% endmacro %}
+
+{% block content %}
+<script>
+  /* Crea un sub tag a partir del botón clicado. Lee los data-* del propio
+     botón (parent_id, parent_name, color, flags) y envía un form oculto a
+     /tags/crear. Evita el problema de escapado de comillas que tendría una
+     llamada con args literales en el onclick. */
+  function crearSubtagDeBtn(btn) {
+    const parentId = btn.dataset.parentId;
+    const parentName = btn.dataset.parentName;
+    const parentColor = btn.dataset.parentColor;
+    const esIngreso = btn.dataset.esIngreso === '1';
+    const esGasto = btn.dataset.esGasto === '1';
+
+    const nombre = prompt(`Nuevo sub tag de "${parentName}":\n\nIntroduce el nombre del sub tag.`);
+    if (!nombre || !nombre.trim()) return;
+
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '{{ url_for("tags.tag_crear") }}';
+    const add = (n, v) => {
+      const i = document.createElement('input');
+      i.type = 'hidden'; i.name = n; i.value = v;
+      form.appendChild(i);
+    };
+    add('display_name', nombre.trim());
+    add('color', parentColor);
+    add('parent_id', parentId);
+    add('is_visible', '1');
+    if (esIngreso) add('es_ingreso', '1');
+    if (esGasto)   add('es_gasto', '1');
+    document.body.appendChild(form);
+    form.submit();
+  }
+</script>
+
+<div class="tags-header">
+  <div>
+    <h1 class="page-title" style="margin-bottom:0.3rem">Tags</h1>
+    <p class="fc-sub">Gestiona tus categorías. Los tags inactivos no aparecen en pickers ni filtros, pero los movimientos que ya los tienen siguen funcionando.</p>
+  </div>
+  <div style="display:flex; align-items:center; gap:1rem;">
+    <button type="button" class="btn btn-ghost" onclick="reanalizarHistorico()"
+            title="Vuelve a analizar todos los movimientos sin etiqueta aplicando el conocimiento actual (keywords + lo que ya has aprobado)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      🧠 Reanalizar histórico
+    </button>
+    <button type="button" class="btn btn-primary" onclick="abrirModalTag()">+ Crear Tag</button>
+    <div class="tags-counts">
+      <span><b>{{ stats.visibles }}</b> activos</span>
+      <span class="muted">· <b>{{ stats.subtags }}</b> sub tags</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  async function reanalizarHistorico() {
+    if (!confirm('¿Reanalizar todos los movimientos sin etiqueta con el conocimiento actual?\n\n'
+      + 'Propondrá tags (estado "sugerido") en los que reconozca; no toca lo ya aprobado.')) return;
+    try {
+      const r = await fetch('{{ url_for("core.reanalizar_historico") }}', {method: 'POST'});
+      const res = await r.json();
+      alert(`Reanálisis completado.\n\nMovimientos analizados: ${res.analizados}\nNuevas sugerencias: ${res.sugeridos}`);
+    } catch (e) { alert('Error al reanalizar.'); }
+  }
+</script>
+
+{# =========== MODAL CREAR NUEVO TAG =========== #}
+<div id="modalTag" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)cerrarModalTag()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTagTitle">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modalTagTitle">Crear nuevo tag</h3>
+      <button type="button" class="modal-close" onclick="cerrarModalTag()" aria-label="Cerrar">×</button>
+    </div>
+    <form method="post" action="{{ url_for('tags.tag_crear') }}" class="modal-body tags-modal-form">
+      <div class="tags-modal-field">
+        <label>Nombre</label>
+        <input type="text" name="display_name" required placeholder="Ej. Mascotas" autofocus>
+      </div>
+      <div class="tags-modal-row">
+        <div class="tags-modal-field">
+          <label>Color</label>
+          <input type="color" name="color" value="#94a3b8">
+        </div>
+        <div class="tags-modal-field tags-modal-field-grow">
+          <label>Tag general (parent)</label>
+          <select name="parent_id">
+            <option value="">— Tag general (sin parent) —</option>
+            {% for p in tags if not p.parent_id and p.is_visible %}
+            <option value="{{ p.id }}">Sub tag de {{ p.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="tags-modal-field">
+        <label>Opciones</label>
+        <div class="tags-modal-checks">
+          <label><input type="checkbox" name="is_visible" value="1" checked> Activo</label>
+          <label><input type="checkbox" name="es_ingreso" value="1"> Ingreso</label>
+          <label><input type="checkbox" name="es_gasto" value="1" checked> Gasto</label>
+        </div>
+      </div>
+      <div class="tags-modal-foot">
+        <button type="button" class="btn btn-ghost" onclick="cerrarModalTag()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">+ Crear tag</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  function abrirModalTag() {
+    const m = document.getElementById('modalTag');
+    m.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    const inp = m.querySelector('input[name="display_name"]');
+    if (inp) setTimeout(() => inp.focus(), 0);
+  }
+  function cerrarModalTag() {
+    document.getElementById('modalTag').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('modalTag').style.display !== 'none') cerrarModalTag();
+  });
+</script>
+
+{# =========== MODAL EDITAR TAG / SUBTAG =========== #}
+<div id="modalEditarTag" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)cerrarModalEditarTag()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalEditarTagTitle">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modalEditarTagTitle">Editar Tag / Subtag</h3>
+      <button type="button" class="modal-close" onclick="cerrarModalEditarTag()" aria-label="Cerrar">×</button>
+    </div>
+    <form class="modal-body tags-modal-form" onsubmit="return guardarEdicionTag(event)">
+      <input type="hidden" id="editTagId">
+      <div class="tags-modal-field">
+        <label>Nombre</label>
+        <input type="text" id="editTagNombre" required placeholder="Nombre del tag">
+      </div>
+      <div class="tags-modal-row">
+        <div class="tags-modal-field">
+          <label>Color</label>
+          <input type="color" id="editTagColor" value="#94a3b8">
+        </div>
+        <div class="tags-modal-field tags-modal-field-grow">
+          <label>Tag general (parent)</label>
+          <select id="editTagParent">
+            <option value="">— Tag general (sin parent) —</option>
+            {% for p in tags if not p.parent_id and p.is_visible %}
+            <option value="{{ p.id }}" data-pid="{{ p.id }}">Sub tag de {{ p.display_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div id="editTagError" class="tags-edit-error" hidden></div>
+      <div class="tags-modal-foot">
+        <button type="button" class="btn btn-ghost" onclick="cerrarModalEditarTag()">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  // El id va EN MEDIO de la URL (/tags/<id>/actualizar), así que sustituimos el
+  // placeholder /0/ en vez de recortar el final.
+  const _urlTagUpd = id => "{{ url_for('tags.tag_actualizar', tag_id=0) }}".replace('/0/', '/' + id + '/');
+
+  function abrirModalEditarTag(btn) {
+    const id = btn.dataset.id;
+    document.getElementById('editTagId').value = id;
+    document.getElementById('editTagNombre').value = btn.dataset.name || '';
+    document.getElementById('editTagColor').value = (btn.dataset.color || '#94a3b8').slice(0, 7);
+    const sel = document.getElementById('editTagParent');
+    // No permitir que un tag sea su propio padre: ocultamos su opción.
+    [...sel.options].forEach(o => { o.hidden = (o.dataset.pid === id); });
+    sel.value = btn.dataset.parent || '';
+    document.getElementById('editTagError').hidden = true;
+    const m = document.getElementById('modalEditarTag');
+    m.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => document.getElementById('editTagNombre').focus(), 0);
+  }
+  function cerrarModalEditarTag() {
+    document.getElementById('modalEditarTag').style.display = 'none';
+    document.body.style.overflow = '';
+  }
+  async function guardarEdicionTag(ev) {
+    ev.preventDefault();
+    const id = document.getElementById('editTagId').value;
+    const payload = {
+      display_name: document.getElementById('editTagNombre').value.trim(),
+      color: document.getElementById('editTagColor').value,
+      parent_id: document.getElementById('editTagParent').value || null,
+    };
+    const errBox = document.getElementById('editTagError');
+    try {
+      const r = await fetch(_urlTagUpd(id), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const res = await r.json();
+      if (!res.ok) { errBox.textContent = res.error || 'No se pudo guardar.'; errBox.hidden = false; return false; }
+      _refrescarFilaTag(res.tag);
+      cerrarModalEditarTag();
+    } catch (e) {
+      errBox.textContent = 'Error de conexión.'; errBox.hidden = false;
+    }
+    return false;
+  }
+  function _refrescarFilaTag(tag) {
+    const chip = document.getElementById('tag-chip-' + tag.id);
+    const dot = document.getElementById('tag-dot-' + tag.id);
+    const gen = document.getElementById('tag-general-' + tag.id);
+    if (chip) {
+      const nameEl = chip.querySelector('.tag-chip-name');
+      if (nameEl) nameEl.textContent = tag.display_name;
+      chip.style.background = tag.color + '20';
+      chip.style.color = tag.color;
+      chip.style.borderColor = tag.color + '50';
+    }
+    if (dot) dot.style.background = tag.color;
+    if (gen) gen.textContent = tag.parent_display || '—';
+    // refrescar el data-* del botón editar de esa fila
+    const btn = document.querySelector('.tags-btn-edit[data-id="' + tag.id + '"]');
+    if (btn) {
+      btn.dataset.name = tag.display_name;
+      btn.dataset.color = tag.color;
+      btn.dataset.parent = tag.parent_id || '';
+    }
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('modalEditarTag').style.display !== 'none') cerrarModalEditarTag();
+  });
+</script>
+
+<div class="tags-card">
+  <div class="tags-table-wrap">
+  <table class="tags-table">
+    <thead>
+      <tr>
+        <th class="tags-col-chip">Tag</th>
+        <th class="tags-col-parent">General</th>
+        <th class="tags-col-keywords">Palabras clave / sinónimos</th>
+        <th class="tags-col-count">Movimientos</th>
+        <th class="tags-col-toggle">Activo</th>
+        <th class="tags-col-toggle">Ingreso</th>
+        <th class="tags-col-toggle">Gasto</th>
+        <th class="tags-col-del"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in tags %}
+      <tr class="{% if t.parent_id %}tags-row-sub{% endif %} {% if not t.is_visible %}tags-row-hidden{% endif %}">
+        <td>
+          <div class="tags-chip-wrap">
+            {% if t.parent_id %}<span class="tags-tree-arrow">↳</span>{% endif %}
+            <span class="tag-chip tag-chip-click" id="tag-chip-{{ t.id }}"
+                  style="background:{{ t.color }}20; color:{{ t.color }}; border-color:{{ t.color }}50;"
+                  onclick="abrirAuditoria({{ t.id }})" title="Ver y editar los movimientos de este tag">
+              <span class="tag-dot" id="tag-dot-{{ t.id }}" style="background:{{ t.color }}"></span>
+              <span class="tag-chip-name">{{ t.display_name }}</span>
+            </span>
+            {% if not t.parent_id %}
+              <button type="button" class="tags-add-sub"
+                      data-parent-id="{{ t.id }}"
+                      data-parent-name="{{ t.display_name }}"
+                      data-parent-color="{{ t.color }}"
+                      data-es-ingreso="{{ t.es_ingreso }}"
+                      data-es-gasto="{{ t.es_gasto }}"
+                      onclick="crearSubtagDeBtn(this)"
+                      title="Crear sub tag de {{ t.display_name }}">+ Sub</button>
+            {% endif %}
+          </div>
+        </td>
+        <td class="muted small" id="tag-general-{{ t.id }}">
+          {% if t.parent_display %}{{ t.parent_display }}{% else %}—{% endif %}
+        </td>
+        <td class="tags-col-keywords">
+          <form method="post" action="{{ url_for('tags.tag_keywords', tag_id=t.id) }}" class="tags-kw-form">
+            <input type="text" name="keywords" value="{{ t.keywords or '' }}"
+                   placeholder="ej: gimnasio, gym, deporte" class="tags-kw-input">
+            <button type="submit" class="tags-kw-save" title="Guardar palabras clave">✓</button>
+          </form>
+        </td>
+        <td class="tags-col-count tag-count-click" id="tag-count-{{ t.id }}"
+            onclick="abrirAuditoria({{ t.id }})" title="Auditar los movimientos de este tag">
+          {% if t.n_tx %}<b>{{ t.n_tx }}</b>{% else %}<span class="muted">0</span>{% endif %}
+        </td>
+        <td class="tags-col-toggle">
+          {{ toggle_form(
+              url_for('tags.tag_toggle_visible', tag_id=t.id),
+              'is_visible', t.is_visible, 'on',
+              'Activo. Click para desactivar.',
+              'Inactivo. Click para activar.') }}
+        </td>
+        <td class="tags-col-toggle">
+          {# Ingreso: deshabilitado si el tag ya es Gasto (evita incoherencias). #}
+          <form method="post" action="{{ url_for('forecast.forecast_toggle_es_ingreso', tag_id=t.id) }}" style="display:inline">
+            <input type="hidden" name="es_ingreso" value="{% if t.es_ingreso %}0{% else %}1{% endif %}">
+            <input type="hidden" name="return_to" value="tags">
+            <button type="submit" class="tags-toggle {% if t.es_ingreso %}on-ingreso{% else %}off{% endif %}{% if t.es_gasto and not t.es_ingreso %} is-disabled{% endif %}"
+                    {% if t.es_gasto and not t.es_ingreso %}disabled title="No disponible: el tag está marcado como Gasto."{% else %}title="{% if t.es_ingreso %}Marcado como ingreso. Click para desmarcar.{% else %}No marcado como ingreso. Click para marcarlo.{% endif %}"{% endif %}>
+              <span class="tags-toggle-slider"></span>
+            </button>
+          </form>
+        </td>
+        <td class="tags-col-toggle">
+          {# Gasto: deshabilitado si el tag ya es Ingreso. #}
+          {{ toggle_form(
+              url_for('tags.tag_toggle_es_gasto', tag_id=t.id),
+              'es_gasto', t.es_gasto, 'on',
+              'Marcado como gasto. Click para desmarcar.',
+              'No marcado como gasto. Click para marcarlo.',
+              disabled=(t.es_ingreso and not t.es_gasto)) }}
+        </td>
+        <td class="tags-col-del">
+          <div class="tags-acciones">
+            <button type="button" class="tags-btn-edit" title="Editar tag (nombre, color, jerarquía)"
+                    data-id="{{ t.id }}"
+                    data-name="{{ t.display_name }}"
+                    data-color="{{ t.color }}"
+                    data-parent="{{ t.parent_id if t.parent_id else '' }}"
+                    onclick="abrirModalEditarTag(this)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
+            </button>
+            {% if t.n_tx == 0 %}
+            <form method="post" action="{{ url_for('tags.tag_eliminar', tag_id=t.id) }}" style="display:inline"
+                  onsubmit="return confirm('¿Eliminar el tag «{{ t.display_name }}»? Solo se permite si no tiene movimientos.');">
+              <button type="submit" class="tags-btn-del" title="Eliminar tag (solo si no tiene movimientos)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+              </button>
+            </form>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{# =========== MODAL AUDITORÍA DE TAG (drill-down de movimientos) =========== #}
+<div id="auditModal" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)cerrarAuditoria()">
+  <div class="modal audit-modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 class="modal-title">🔎 Auditoría · <span id="auditTagNombre"></span>
+        <span id="auditCount" class="audit-count"></span></h3>
+      <div style="display:flex; align-items:center; gap:0.5rem;">
+        <button type="button" id="auditAutoBtn" class="btn btn-primary compact" style="display:none"
+                onclick="traspasosAutoConciliar()" title="Empareja automáticamente los traspasos por importe, cuenta y fecha">
+          ✨ Auto-Conciliar Mágicamente
+        </button>
+        <button type="button" class="modal-close" onclick="cerrarAuditoria()" aria-label="Cerrar">×</button>
+      </div>
+    </div>
+    <div class="modal-body audit-body">
+      <input type="search" id="auditFiltro" class="gp-search" placeholder="🔍 Filtrar por concepto o cuenta…"
+             oninput="auditFiltrar()" autocomplete="off" style="margin-bottom:0.7rem; max-width:100%;">
+      <div id="auditLista" class="audit-lista"></div>
+      <div id="traspasosLista" class="traspasos-lista" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // El id va EN MEDIO de la URL → sustituimos /0/ (no vale recortar el final).
+  const _urlMov = id => "{{ url_for('tags.tag_movimientos', tag_id=0) }}".replace('/0/', '/' + id + '/');
+  const _urlAsignar = id => "{{ url_for('tags.tag_movimiento_asignar', tx_id=0) }}".replace('/0/', '/' + id + '/');
+  const _urlTraspasosDatos = "{{ url_for('traspasos.traspasos_datos') }}";
+  const _urlTraspasosAuto = "{{ url_for('traspasos.traspasos_auto_conciliar') }}";
+  const _urlTraspasosDesvincular = id => "{{ url_for('traspasos.traspasos_desvincular', link_id=0) }}".replace('/0', '/' + id);
+  const _urlTraspasosVincular = "{{ url_for('traspasos.traspasos_vincular') }}";
+  let _auditTag = null, _auditDirty = false, _auditParents = [], _auditSubs = {};
+  let _esTraspasos = false;
+  let _auditMovs = [], _auditSort = { col: null, dir: 1 };
+
+  function _auditEur(n) {
+    return (n || 0).toLocaleString('es-ES', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+  }
+  function _esc(s){return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+  function abrirAuditoria(tagId) {
+    _auditTag = tagId; _auditDirty = false; _esTraspasos = false;
+    const m = document.getElementById('auditModal');
+    document.getElementById('auditTagNombre').textContent = '…';
+    document.getElementById('auditCount').textContent = '';
+    document.getElementById('auditLista').innerHTML = '<div class="muted" style="padding:1rem">Cargando movimientos…</div>';
+    document.getElementById('auditFiltro').value = '';
+    document.getElementById('auditAutoBtn').style.display = 'none';
+    document.getElementById('traspasosLista').style.display = 'none';
+    document.getElementById('auditLista').style.display = '';
+    m.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    fetch(_urlMov(tagId)).then(r => r.json()).then(data => {
+      if (data.error) { document.getElementById('auditLista').innerHTML = '<div class="muted" style="padding:1rem">' + data.error + '</div>'; return; }
+      document.getElementById('auditTagNombre').textContent = data.tag.display_name;
+      // Tag de transferencia interna → vista de conciliación de traspasos.
+      if (data.tag.es_transferencia) {
+        _esTraspasos = true;
+        _abrirTraspasos();
+        return;
+      }
+      _auditParents = data.parents || [];
+      _auditSubs = data.subtags_por_parent || {};
+      document.getElementById('auditCount').textContent = '(' + data.count + ' movimientos)';
+      _auditMovs = data.movimientos || [];
+      _auditSort = { col: null, dir: 1 };
+      _pintarAuditoria();
+    }).catch(() => { document.getElementById('auditLista').innerHTML = '<div class="muted" style="padding:1rem">Error al cargar.</div>'; });
+  }
+
+  /* ===== Conciliación de traspasos internos (tag «Entre cuentas») ===== */
+  function _abrirTraspasos() {
+    document.getElementById('auditAutoBtn').style.display = '';
+    document.getElementById('auditLista').style.display = 'none';
+    const cont = document.getElementById('traspasosLista');
+    cont.style.display = '';
+    cont.innerHTML = '<div class="muted" style="padding:1rem">Cargando traspasos…</div>';
+    fetch(_urlTraspasosDatos).then(r => r.json()).then(_pintarTraspasos)
+      .catch(() => { cont.innerHTML = '<div class="muted" style="padding:1rem">Error al cargar traspasos.</div>'; });
+  }
+
+  function traspasosAutoConciliar() {
+    const btn = document.getElementById('auditAutoBtn');
+    btn.disabled = true; btn.textContent = '✨ Conciliando…';
+    fetch(_urlTraspasosAuto, {method: 'POST'}).then(r => r.json()).then(data => {
+      _auditDirty = true;
+      _pintarTraspasos(data);
+      const n = data.emparejados || 0;
+      btn.textContent = n ? ('✓ ' + n + ' emparejadas') : '✓ Sin nuevas';
+      setTimeout(() => { btn.disabled = false; btn.textContent = '✨ Auto-Conciliar Mágicamente'; }, 1800);
+    }).catch(() => { btn.disabled = false; btn.textContent = '✨ Auto-Conciliar Mágicamente'; alert('Error al conciliar.'); });
+  }
+
+  function _movRow(m, signo) {
+    return '<div class="tp-mov tp-' + (signo === 'salida' ? 'out' : 'in') + '">' +
+      '<span class="tp-bank" style="background:' + (m.banco_color || '#64748b') + '">' + _esc(m.banco_initial || '?') + '</span>' +
+      '<div class="tp-main">' +
+        '<div class="tp-concepto" title="' + _esc(m.concepto) + '">' + _esc(m.concepto) + '</div>' +
+        '<div class="tp-meta">' + _esc(m.fecha) + ' · ' + _esc(m.cuenta) + '</div>' +
+      '</div>' +
+      '<span class="tp-imp ' + (m.importe < 0 ? 'neg' : 'pos') + '">' + _auditEur(m.importe) + '</span>' +
+    '</div>';
+  }
+
+  function _pintarTraspasos(data) {
+    const cont = document.getElementById('traspasosLista');
+    const parejas = data.parejas || [], huerfanos = data.huerfanos || [], res = data.resumen || {};
+    document.getElementById('auditCount').textContent =
+      '(' + (res.n_parejas || 0) + ' emparejadas · ' + (res.n_huerfanos || 0) + ' huérfanas)';
+
+    let h = '';
+    // ----- Sección 1: emparejados -----
+    h += '<div class="tp-section-head">🔗 Emparejados <span class="tp-badge ok">' + (res.n_parejas || 0) + '</span></div>';
+    if (parejas.length) {
+      h += '<div class="tp-pairs">';
+      for (const p of parejas) {
+        h += '<div class="tp-pair" data-txt="' + _esc((p.salida.concepto + ' ' + p.salida.cuenta + ' ' + p.entrada.concepto + ' ' + p.entrada.cuenta).toLowerCase()) + '">' +
+          _movRow(p.salida, 'salida') +
+          '<div class="tp-link"><span class="tp-link-ico">🔗</span>' +
+            (p.tipo === 'auto' ? '<span class="tp-tipo">auto</span>' : '<span class="tp-tipo manual">' + _esc(p.tipo) + '</span>') +
+            '<button type="button" class="tp-unlink" title="Deshacer pareja" onclick="traspasoDesvincular(' + p.link_id + ')">✕</button>' +
+          '</div>' +
+          _movRow(p.entrada, 'entrada') +
+        '</div>';
+      }
+      h += '</div>';
+    } else {
+      h += '<div class="muted tp-empty">Todavía no hay parejas. Pulsa «Auto-Conciliar Mágicamente».</div>';
+    }
+
+    // ----- Sección 2: huérfanos -----
+    const balTxt = res.balance_huerfanos != null ? _auditEur(res.balance_huerfanos) : '';
+    h += '<div class="tp-section-head tp-orphan-head">⚠️ Huérfanos · pendientes de justificar ' +
+         '<span class="tp-badge warn">' + (res.n_huerfanos || 0) + '</span>' +
+         (res.balance_huerfanos ? '<span class="tp-bal">balance neto: ' + balTxt + '</span>' : '') + '</div>';
+    if (huerfanos.length) {
+      h += '<div class="tp-orphans">';
+      for (const m of huerfanos) {
+        let extra = '';
+        if (m.sugerencia) {
+          const s = m.sugerencia;
+          const signo = s.importe >= 0 ? '+' : '−';
+          extra = '<button type="button" class="tp-sugerencia" ' +
+            'onclick="traspasoVincular(' + s.salida_id + ',' + s.entrada_id + ')" ' +
+            'title="Emparejar automáticamente estos dos traspasos">' +
+            '🔗 ¿Emparejar con ' + _esc(s.concepto) + ' (' + signo + _auditEur(Math.abs(s.importe)) + ')?</button>';
+        }
+        h += '<div class="tp-orphan' + (m.sugerencia ? ' con-sugerencia' : '') + '" data-txt="' +
+          _esc((m.concepto + ' ' + m.cuenta).toLowerCase()) + '">' +
+          _movRow(m, m.importe < 0 ? 'salida' : 'entrada') + extra + '</div>';
+      }
+      h += '</div>';
+    } else {
+      h += '<div class="muted tp-empty">✔ No quedan huérfanos: todos los traspasos están casados.</div>';
+    }
+    cont.innerHTML = h;
+    auditFiltrar();
+  }
+
+  function traspasoDesvincular(linkId) {
+    fetch(_urlTraspasosDesvincular(linkId), {method: 'POST'}).then(r => r.json()).then(data => {
+      _auditDirty = true; _pintarTraspasos(data);
+    }).catch(() => alert('No se pudo deshacer.'));
+  }
+
+  function traspasoVincular(salidaId, entradaId) {
+    fetch(_urlTraspasosVincular, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({salida_id: salidaId, entrada_id: entradaId}),
+    }).then(r => r.json()).then(data => {
+      if (data.ok) { _auditDirty = true; _pintarTraspasos(data); }
+      else alert(data.error || 'No se pudo emparejar.');
+    }).catch(() => alert('Error al emparejar.'));
+  }
+
+  function _tagOptions(selTag) {
+    let h = '<option value="">— Sin tag —</option>';
+    for (const p of _auditParents) {
+      h += '<option value="' + p.id + '"' + (p.id == selTag ? ' selected' : '') + '>' + _esc(p.display_name) + '</option>';
+    }
+    return h;
+  }
+  function _subOptions(parentId, selSub) {
+    let h = '<option value="">— Sin subtag —</option>';
+    const subs = (parentId && _auditSubs[parentId]) ? _auditSubs[parentId] : [];
+    for (const s of subs) {
+      h += '<option value="' + s.id + '"' + (s.id == selSub ? ' selected' : '') + '>' + _esc(s.display_name) + '</option>';
+    }
+    return h;
+  }
+
+  function _sortIndic(col) {
+    if (_auditSort.col !== col) return '<span class="audit-sort">↕</span>';
+    return '<span class="audit-sort on">' + (_auditSort.dir === 1 ? '▲' : '▼') + '</span>';
+  }
+  function auditSort(col) {
+    _auditSort.dir = (_auditSort.col === col) ? -_auditSort.dir : 1;
+    _auditSort.col = col;
+    _pintarAuditoria();
+  }
+
+  function _pintarAuditoria() {
+    if (!_auditMovs.length) { document.getElementById('auditLista').innerHTML = '<div class="muted" style="padding:1rem">Sin movimientos con este tag.</div>'; return; }
+    // Ordenar una copia según la columna activa.
+    const movs = _auditMovs.slice();
+    const c = _auditSort.col, d = _auditSort.dir;
+    if (c) {
+      movs.sort((a, b) => {
+        let va, vb;
+        if (c === 'importe') { va = a.importe; vb = b.importe; return (va - vb) * d; }       // numérica
+        if (c === 'fecha')   { va = a.fecha;   vb = b.fecha;   return va < vb ? -d : va > vb ? d : 0; } // ISO = cronológica
+        va = (a[c] || '').toString(); vb = (b[c] || '').toString();                            // alfabética
+        return va.localeCompare(vb, 'es', { sensitivity: 'base' }) * d;
+      });
+    }
+    let h = '<table class="audit-table"><thead><tr>' +
+      '<th class="audit-th" onclick="auditSort(\'fecha\')">Fecha ' + _sortIndic('fecha') + '</th>' +
+      '<th class="audit-th" onclick="auditSort(\'cuenta\')">Cuenta ' + _sortIndic('cuenta') + '</th>' +
+      '<th class="audit-th" onclick="auditSort(\'concepto\')">Concepto ' + _sortIndic('concepto') + '</th>' +
+      '<th class="audit-th right" onclick="auditSort(\'importe\')">Importe ' + _sortIndic('importe') + '</th>' +
+      '<th>Tag</th><th>Subtag</th></tr></thead><tbody>';
+    for (const m of movs) {
+      h += '<tr data-txt="' + _esc((m.concepto + ' ' + m.cuenta).toLowerCase()) + '">' +
+        '<td class="audit-fecha">' + m.fecha + '</td>' +
+        '<td class="audit-cuenta">' + _esc(m.cuenta) + '</td>' +
+        '<td class="audit-concepto" title="' + _esc(m.concepto) + '">' + _esc(m.concepto) + '</td>' +
+        '<td class="right audit-imp ' + (m.importe < 0 ? 'neg' : 'pos') + '">' + _auditEur(m.importe) + '</td>' +
+        '<td><select class="audit-select audit-tag" onchange="auditTagChange(' + m.id + ', this)">' + _tagOptions(m.tag_id) + '</select></td>' +
+        '<td><select class="audit-select audit-sub" onchange="auditSubChange(' + m.id + ', this)"' + (m.tag_id ? '' : ' disabled') + '>' + _subOptions(m.tag_id, m.subtag_id) + '</select></td>' +
+        '</tr>';
+    }
+    h += '</tbody></table>';
+    document.getElementById('auditLista').innerHTML = h;
+    auditFiltrar();   // re-aplica el filtro de texto tras re-renderizar
+  }
+
+  function auditTagChange(txId, tagSel) {
+    const tr = tagSel.closest('tr');
+    const subSel = tr.querySelector('.audit-sub');
+    const tagId = tagSel.value;
+    subSel.innerHTML = _subOptions(tagId, null);   // recargar subtags del nuevo tag
+    subSel.disabled = !tagId;
+    _guardarFila(txId, tagId, '', tr);
+  }
+  function auditSubChange(txId, subSel) {
+    const tr = subSel.closest('tr');
+    const tagId = tr.querySelector('.audit-tag').value;
+    _guardarFila(txId, tagId, subSel.value, tr);
+  }
+  function _guardarFila(txId, tagId, subId, tr) {
+    fetch(_urlAsignar(txId), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({tag_id: tagId || null, subtag_id: subId || null})
+    }).then(r => r.json()).then(res => {
+      if (res.error) { alert('Error: ' + res.error); return; }
+      _auditDirty = true;
+      // Reflejar el cambio en el array para que sobreviva a una reordenación.
+      const mov = _auditMovs.find(x => x.id === txId);
+      if (mov) { mov.tag_id = tagId ? parseInt(tagId, 10) : null; mov.subtag_id = subId ? parseInt(subId, 10) : null; }
+      tr.classList.add('audit-changed');
+      setTimeout(() => tr.classList.remove('audit-changed'), 900);
+    }).catch(() => { alert('No se pudo guardar.'); });
+  }
+
+  function auditFiltrar() {
+    const q = (document.getElementById('auditFiltro').value || '').trim().toLowerCase();
+    document.querySelectorAll('#auditLista tbody tr').forEach(tr => {
+      tr.style.display = (!q || (tr.dataset.txt || '').includes(q)) ? '' : 'none';
+    });
+    document.querySelectorAll('#traspasosLista .tp-pair, #traspasosLista .tp-orphan').forEach(el => {
+      el.style.display = (!q || (el.dataset.txt || '').includes(q)) ? '' : 'none';
+    });
+  }
+
+  function cerrarAuditoria() {
+    document.getElementById('auditModal').style.display = 'none';
+    document.body.style.overflow = '';
+    // Si hubo cambios, refrescamos el contador del tag en la tabla principal.
+    if (_auditDirty && _auditTag != null) {
+      const tagId = _auditTag;
+      fetch(_urlMov(tagId)).then(r => r.json()).then(data => {
+        const cell = document.getElementById('tag-count-' + tagId);
+        if (cell) cell.innerHTML = data.count ? '<b>' + data.count + '</b>' : '<span class="muted">0</span>';
+      }).catch(() => {});
+    }
+    _auditDirty = false;
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('auditModal').style.display !== 'none') cerrarAuditoria();
+  });
+</script>
+{% endblock %}

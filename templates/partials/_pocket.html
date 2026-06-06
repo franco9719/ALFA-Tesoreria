@@ -1,0 +1,118 @@
+{# ============================================================
+   Tarjeta "Margen de Disfrute Mensual" — objetivo anual, 2 bandas (Alba / Franco).
+   El valor "Fuera de presupuesto" es cliqueable y abre el modal de auditoría de
+   ocio (ver partials/_pocket_modal.html). El ⚙️ guarda por HTMX y re-sustituye
+   #pocketCard sin recargar. El pie muestra el "baño de realidad" (bolsa anual) y,
+   bajo cada barra roja, la proyección de consecuencia futura.
+   ============================================================ #}
+
+{# Una columna/persona. consumo = ocio NO presupuestado (erosiona el margen);
+   real = ocio total gastado (contexto). Lee los campos de `p` por nombre de cubo. #}
+{% macro cubo_col(p, cubo, emoji, nombre) %}
+  {% set margen = p['margen_' ~ cubo] %}
+  {% set consumo = p['consumo_' ~ cubo] %}
+  {% set real = p['real_' ~ cubo] %}
+  {% set restante = p['restante_' ~ cubo] %}
+  {% set excedido = p['excedido_' ~ cubo] %}
+  {% set nuevo_futuro = p['nuevo_margen_futuro_' ~ cubo] %}
+  {% set pct = (consumo / margen * 100) if margen > 0 else (101 if consumo > 0 else 0) %}
+  {% set ancho = [pct, 100] | min %}
+  {% set color = 'agotado' if pct > 100 else ('alerta' if pct >= 80 else 'ok') %}
+  <div class="pocket-persona">
+    <div class="pocket-persona-head">
+      <span class="pocket-persona-name">{{ emoji }} {{ nombre }}</span>
+      <span class="pocket-persona-rest {{ color }}">{{ restante | eur }}</span>
+    </div>
+    <div class="pocket-meter">
+      <div class="pocket-meter-fill {{ color }}" style="width: {{ ancho }}%"></div>
+    </div>
+    <div class="pocket-persona-foot">
+      Fuera de presup.:
+      <button type="button" class="pocket-link"
+              onclick="abrirOcioAuditoria('{{ cubo }}', {{ p.year }}, {{ p.mes }}, '{{ nombre }}')"
+              title="Ver los movimientos de ocio de {{ nombre }}">{{ consumo | eur }}</button>
+      / {{ margen | eur }}
+      <div class="pocket-real">Ocio total: {{ real | eur }}</div>
+    </div>
+    {# El chivato: solo si se ha pasado este mes y quedan meses futuros. #}
+    {% if excedido and p.meses_futuros > 0 %}
+      <div class="pocket-chivato">
+        ⚠️ Si no compensas esto, tu margen para los próximos
+        {{ p.meses_futuros }} mes{{ 'es' if p.meses_futuros != 1 else '' }} bajará a
+        <b>{{ nuevo_futuro | eur }}/mes</b>.
+      </div>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro pocket_card(p, show_config=False) %}
+{% if p and p.disponible %}
+{% set saldo_global = p.margen_mensual - p.consumo_alba - p.consumo_franco %}
+<div id="pocketCard" class="pocket-card pocket-{{ p.estado }}">
+  <div class="pocket-head">
+    <div class="pocket-title">🎯 Margen de Disfrute Mensual · {{ p.mes_nombre }}
+      <span class="pocket-title-sub">basado en tu objetivo anual</span>
+    </div>
+    {% if show_config %}
+    <details class="pocket-cfg">
+      <summary title="Ajustar objetivo y reparto del margen (Alba / Franco)">⚙️</summary>
+      <form class="pocket-cfg-form"
+            hx-post="{{ url_for('forecast.pocket_config') }}"
+            hx-target="#pocketCard" hx-swap="outerHTML">
+        <label>🎯 Objetivo de saldo a 31-dic (€)
+          <input type="number" name="objetivo" min="0" step="100" value="{{ '%.0f'|format(p.objetivo) }}">
+        </label>
+        <div class="pocket-cfg-pcts">
+          <label>👩🏻 Alba %<input type="number" name="pct_alba" min="0" max="100" step="5" value="{{ '%.0f'|format(p.pct.alba) }}"></label>
+          <label>🧑🏻 Franco %<input type="number" name="pct_franco" min="0" max="100" step="5" value="{{ '%.0f'|format(p.pct.franco) }}"></label>
+        </div>
+        <button type="submit" class="btn btn-primary compact">Guardar</button>
+        <button type="button" class="btn btn-ghost compact" onclick="abrirOcioConfig()">
+          🏷️ Configurar gastos de ocio…
+        </button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+
+  {% if p.estado == 'recorte' %}
+    <div class="pocket-amount neg">0,00 €</div>
+    <div class="pocket-sub danger-text">⚠️ Ni ahorrando todo el ocio llegas a tu objetivo de {{ p.objetivo | eur }}. Toca recortar gastos fijos.</div>
+  {% else %}
+    <div class="pocket-amount {{ 'pos' if saldo_global >= 0 else 'neg' }}">{{ saldo_global | eur }}</div>
+    {% if saldo_global >= 0 %}
+      <div class="pocket-sub">disponibles este mes entre los dos</div>
+    {% else %}
+      <div class="pocket-sub danger-text">Presupuesto del mes superado</div>
+    {% endif %}
+    <div class="pocket-base">(Base calculada del mes: {{ p.margen_mensual | eur }})</div>
+
+    {# Cuerpo: dos columnas independientes (Alba / Franco). #}
+    <div class="pocket-personas pocket-2">
+      {{ cubo_col(p, 'alba', '👩🏻', 'Alba') }}
+      {{ cubo_col(p, 'franco', '🧑🏻', 'Franco') }}
+    </div>
+  {% endif %}
+
+  {# ===== Baño de realidad: la bolsa anual de ocio ===== #}
+  <div class="pocket-bolsa">
+    <div class="pocket-bolsa-row">
+      <span>🎯 Bolsa anual de ocio</span>
+      <b>{{ p.bolsa_total_anual | eur }}</b>
+    </div>
+    <div class="pocket-bolsa-row sub">
+      <span>− Ya disfrutado en {{ p.year }}</span>
+      <b class="neg">{{ p.ocio_gozado_anio | eur }}</b>
+    </div>
+    <div class="pocket-bolsa-row total">
+      <span>= Disponible hasta diciembre</span>
+      <b class="{{ 'pos' if p.bolsa_restante_real >= 0 else 'neg' }}">{{ p.bolsa_restante_real | eur }}</b>
+    </div>
+    <div class="pocket-bolsa-foot">
+      Proyección Dic: {{ p.proyeccion_cierre | eur }} · Objetivo: {{ p.objetivo | eur }} ·
+      {{ p.meses_restantes }} mes{{ 'es' if p.meses_restantes != 1 else '' }} por delante
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endmacro %}

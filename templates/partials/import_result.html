@@ -1,0 +1,137 @@
+{% from "partials/_form_shared.html" import modal_wrapper %}
+
+{% call modal_wrapper("Resultado de la importación", "modal-wide" if (sospechosos and sospechosos_list) else "") %}
+<div class="modal-body">
+  {% if error %}
+    <div class="alert alert-error">
+      <strong>Error.</strong> {{ error }}
+    </div>
+  {% else %}
+    <div class="alert alert-success">
+      <strong>Importación completada</strong> con formato <b>{{ adapter_name }}</b>.
+    </div>
+    <table class="result-table">
+      <tr><td>Movimientos detectados</td><td><b>{{ total }}</b></td></tr>
+      <tr><td>Nuevos insertados</td><td><b style="color:var(--success)">{{ insertados }}</b></td></tr>
+      <tr><td>Duplicados por revisar</td><td><b style="color:#ea580c" id="dup-count">{{ sospechosos }}</b></td></tr>
+      {% if errores %}
+      <tr><td>Errores en filas</td><td><b style="color:var(--danger)">{{ errores }}</b></td></tr>
+      {% endif %}
+    </table>
+
+    {% if sospechosos and sospechosos_list %}
+    <div class="dup-review" id="dup-review">
+      <div class="dup-review-head">
+        ⚠️ Cada pareja muestra el movimiento <b>original</b> y el <b>nuevo</b>.
+        Decide si son el mismo (elimina uno) o dos gastos legítimos (consérvalos).
+      </div>
+      <div class="dup-pairs" id="dup-pairs">
+        {% for s in sospechosos_list %}
+        {% set o = s.original %}
+        <div class="dup-pair" id="dup-pair-{{ s.id }}">
+          <div class="dup-pair-cabecera">
+            {{ s.fecha[8:10] }}/{{ s.fecha[5:7] }}/{{ s.fecha[0:4] }} ·
+            <b class="amount">{% if s.importe > 0 %}+{% endif %}{{ s.importe | eur }}</b>
+          </div>
+          {# ---- Original ---- #}
+          <div class="dup-mov" id="dup-mov-{{ o.id }}" data-sibling="{{ s.id }}">
+            <span class="dup-rol orig">Original</span>
+            <span class="dup-mov-concepto">{{ o.concepto }}</span>
+            <span class="dup-mov-acciones">
+              <button type="button" class="btn-dup del" onclick="revisarDup({{ o.id }}, 'eliminar')">🗑 Es duplicado</button>
+            </span>
+          </div>
+          {# ---- Nuevo (sospechoso) ---- #}
+          <div class="dup-mov nuevo" id="dup-mov-{{ s.id }}" data-sibling="{{ o.id }}">
+            <span class="dup-rol nuevo">Nuevo</span>
+            <span class="dup-mov-concepto">{{ s.concepto }}</span>
+            <span class="dup-mov-acciones">
+              <button type="button" class="btn-dup ok" onclick="aprobarPareja({{ s.id }})">✓ No es duplicado</button>
+              <button type="button" class="btn-dup del" onclick="revisarDup({{ s.id }}, 'eliminar')">🗑 Es duplicado</button>
+            </span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="dup-done" id="dup-done" style="display:none">✓ Todas las parejas revisadas.</div>
+    </div>
+    {% endif %}
+  {% endif %}
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-primary"
+          onclick="document.getElementById('modal-root').innerHTML=''; window.reloadKeepingScroll ? window.reloadKeepingScroll() : window.location.reload();">
+    Cerrar y recargar
+  </button>
+</div>
+
+<script>
+  function _resolverPareja(pairEl) {
+    if (!pairEl) return;
+    pairEl.style.transition = 'opacity .2s';
+    pairEl.style.opacity = '0.55';
+    pairEl.querySelectorAll('button').forEach(b => b.remove());
+    // contador
+    const cnt = document.getElementById('dup-count');
+    const n = Math.max(0, parseInt(cnt.textContent, 10) - 1);
+    cnt.textContent = n;
+    if (n === 0) {
+      document.getElementById('dup-pairs').style.display = 'none';
+      document.getElementById('dup-done').style.display = 'block';
+    }
+  }
+
+  async function revisarDup(id, accion) {
+    const mov = document.getElementById('dup-mov-' + id);
+    const pair = mov ? mov.closest('.dup-pair') : null;
+    if (mov) mov.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      const r = await fetch(`/movimiento/${accion}/${id}`, {method: 'POST'});
+      if (!r.ok) throw new Error();
+      const data = await r.json();
+      // Marcar el eliminado y dejar el superviviente como conservado.
+      if (mov) {
+        mov.querySelector('.dup-mov-concepto').style.textDecoration = 'line-through';
+        mov.querySelectorAll('button').forEach(b => b.remove());
+        const tag = document.createElement('span');
+        tag.className = 'dup-resultado del'; tag.textContent = 'Eliminado';
+        mov.appendChild(tag);
+      }
+      (data.confirmados || []).forEach(cid => {
+        const sib = document.getElementById('dup-mov-' + cid);
+        if (sib) {
+          sib.querySelectorAll('button').forEach(b => b.remove());
+          const tag = document.createElement('span');
+          tag.className = 'dup-resultado ok'; tag.textContent = '✓ Se conserva';
+          sib.appendChild(tag);
+        }
+      });
+      _resolverPareja(pair);
+    } catch (e) {
+      if (mov) mov.querySelectorAll('button').forEach(b => b.disabled = false);
+      alert('No se pudo procesar la acción.');
+    }
+  }
+
+  async function aprobarPareja(id) {
+    const mov = document.getElementById('dup-mov-' + id);
+    const pair = mov ? mov.closest('.dup-pair') : null;
+    if (mov) mov.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      const r = await fetch(`/movimiento/aprobar/${id}`, {method: 'POST'});
+      if (!r.ok) throw new Error();
+      // Ambos se conservan (son distintos).
+      if (pair) pair.querySelectorAll('.dup-mov').forEach(m => {
+        m.querySelectorAll('button').forEach(b => b.remove());
+        const tag = document.createElement('span');
+        tag.className = 'dup-resultado ok'; tag.textContent = '✓ Conservado';
+        m.appendChild(tag);
+      });
+      _resolverPareja(pair);
+    } catch (e) {
+      if (mov) mov.querySelectorAll('button').forEach(b => b.disabled = false);
+      alert('No se pudo procesar la acción.');
+    }
+  }
+</script>
+{% endcall %}

@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+{% from 'partials/_charts.html' import cashflow_chart %}
+
+{% block title %}Cuentas · Tesorería · ALFA{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Cuentas</h1>
+  <div class="page-actions">
+    <button class="btn btn-primary"
+            hx-get="{{ url_for('cuentas.cuenta_nueva_paso1') }}"
+            hx-target="#modal-root"
+            hx-swap="innerHTML">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Añadir cuenta
+    </button>
+  </div>
+</div>
+
+<!-- ===== Dashboard de Cuentas · control de pareja ===== -->
+{% set pj = kpis.pareja %}
+{% set pg = pj.pct_gastado %}
+<div class="cf-kpi-row">
+  {# Bloque 1 · Saldo consolidado #}
+  <div class="kpi-card-adv">
+    <div class="kpi-adv-label">💰 Saldo total consolidado</div>
+    <div class="kpi-adv-value">{{ kpis.saldo_consolidado | eur }}</div>
+    <div class="kpi-adv-sub">Dinero real disponible hoy en común (todas las cuentas)</div>
+  </div>
+
+  {# Bloque 2 · % de ingresos gastados este mes #}
+  <div class="kpi-card-adv">
+    <div class="kpi-adv-label">📉 Ingresos gastados · {{ pj.ref_nombre }}</div>
+    {% if pg is not none %}
+      <div class="kpi-adv-value {% if pg > 100 %}adv-text-danger{% elif pg <= 75 %}adv-text-ok{% endif %}">{{ pg }}%</div>
+      <div class="kpi-progress">
+        <div class="kpi-progress-fill {% if pg > 100 %}over{% elif pg > 75 %}warn{% else %}ok{% endif %}"
+             style="width: {{ pg if pg <= 100 else 100 }}%"></div>
+      </div>
+      <div class="kpi-adv-sub">Gastado {{ pj.gastos | eur }} de {{ pj.ingresos | eur }} ingresados</div>
+    {% else %}
+      <div class="kpi-adv-value">—</div>
+      <div class="kpi-adv-sub">Sin ingresos registrados este mes.</div>
+    {% endif %}
+  </div>
+
+  {# Bloque 3 · Comparador de salud vs año anterior #}
+  <div class="kpi-card-adv">
+    <div class="kpi-adv-label">📊 Salud vs {{ pj.anterior }} · {{ pj.ref_nombre }}</div>
+    {% if pj.tiene_comparacion and (pj.ing_delta is not none or pj.gas_delta is not none) %}
+      <div class="kpi-compare">
+        {% if pj.ing_delta is not none %}
+        <span class="kpi-cmp-badge {{ 'good' if pj.ing_delta >= 0 else 'bad' }}">
+          {{ '▲' if pj.ing_delta >= 0 else '▼' }} Ingresos {{ '+' if pj.ing_delta >= 0 else '' }}{{ pj.ing_delta }}%
+        </span>
+        {% endif %}
+        {% if pj.gas_delta is not none %}
+        <span class="kpi-cmp-badge {{ 'good' if pj.gas_delta <= 0 else 'bad' }}">
+          {{ '▲' if pj.gas_delta >= 0 else '▼' }} Gastos {{ '+' if pj.gas_delta >= 0 else '' }}{{ pj.gas_delta }}%
+        </span>
+        {% endif %}
+      </div>
+      <div class="kpi-adv-sub">Comparado con el mismo mes del año anterior</div>
+    {% else %}
+      <div class="kpi-adv-value">—</div>
+      <div class="kpi-adv-sub">Sin datos de {{ pj.anterior }} para comparar.</div>
+    {% endif %}
+  </div>
+</div>
+
+{{ cashflow_chart(year_cf, mes_cf, compare_cf, cashflow, cashflow_compare, years_cf, meses_cf) }}
+
+<!-- Tabla de cuentas -->
+<div>
+  <div class="accounts-card">
+    <div class="accounts-toolbar">
+      <button class="accounts-filter">
+        Todas las cuentas
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <button class="btn-icon" title="Buscar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+    </div>
+
+    {% if cuentas %}
+    <table class="accounts-table">
+      <thead>
+        <tr>
+          <th>Cuenta</th>
+          <th>Información</th>
+          <th class="col-ultimo-mov">Último movimiento</th>
+          <th class="right">Saldo</th>
+          <th class="col-analisis">Análisis y Actividad</th>
+          <th class="col-row-actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in cuentas %}
+        {% set a = analitica[c.id] %}
+        <tr class="row-clickable" onclick="goToDetalle(event, {{ c.id }})">
+          <td>
+            <div class="bank-cell">
+              <div class="bank-avatar" style="background: {{ c.banco_color or '#64748b' }}">
+                {{ c.banco_initial or c.banco_display[0] }}
+              </div>
+              <div>
+                <div class="bank-name">
+                  {{ c.alias }}
+                  {% if c.es_ahorro %}<span class="badge-ahorro" title="Cuenta de ahorro">🐷 Ahorro</span>{% endif %}
+                </div>
+                <div class="bank-status">
+                  <span class="bank-status-dot"></span>
+                  {{ c.owner_display }}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="info-tipo">{{ c.info_tipo }}</div>
+            <div class="info-iban">{{ c.info_corta }}</div>
+          </td>
+          <td class="col-ultimo-mov">
+            {% if a.ultimo_mov and a.ultimo_mov.fecha %}
+              {% set f = a.ultimo_mov.fecha %}
+              <span class="um-fecha">{{ f[8:10] }}/{{ f[5:7] }}/{{ f[0:4] }}</span>
+              {% if a.ultimo_mov.fecha_relativa %}<span class="um-rel">{{ a.ultimo_mov.fecha_relativa }}</span>{% endif %}
+            {% else %}
+              <span class="muted small">—</span>
+            {% endif %}
+          </td>
+          <td class="saldo-cell {% if c.saldo < 0 %}negative{% endif %}">
+            <span class="amount">{{ c.saldo | eur }}</span>
+          </td>
+          <td class="col-analisis">
+            <div class="analisis-actividad">
+
+              {# ----- Módulo 1: Sparkline 30d ----- #}
+              <div class="aa-modulo aa-spark" title="Saldo últimos 30 días">
+                <svg class="spark-svg" width="80" height="24" viewBox="0 0 80 24" preserveAspectRatio="none">
+                  {% if a.sparkline_path %}
+                  {% set color_linea = '#16a34a' if a.pct_variacion_30d >= 0 else '#dc2626' %}
+                  <path d="{{ a.sparkline_path }}"
+                        fill="none"
+                        stroke="{{ color_linea }}"
+                        stroke-width="1.5"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"/>
+                  {% endif %}
+                </svg>
+                <div class="aa-spark-meta">
+                  <span class="aa-spark-pct {% if a.pct_variacion_30d >= 0 %}up{% else %}down{% endif %}">
+                    {% if a.pct_variacion_30d >= 0 %}▲{% else %}▼{% endif %}
+                    {{ "%.1f"|format(a.pct_variacion_30d|abs) }}%
+                  </span>
+                  <span class="aa-label">30 días</span>
+                </div>
+              </div>
+
+              {# ----- Módulo 2: Movimientos pendientes de tagear ----- #}
+              <div class="aa-modulo aa-pendientes" title="Movimientos sin tag o con tag sugerido pendiente de aprobar">
+                {% if a.pendientes_tagear > 0 %}
+                <a href="{{ url_for('cuentas.cuenta_detalle', cuenta_id=c.id) }}"
+                   class="aa-pend-chip" onclick="event.stopPropagation()">
+                  <span class="aa-pend-icon">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                  </span>
+                  <span class="aa-pend-num">{{ a.pendientes_tagear }}</span>
+                  <span class="aa-pend-txt">pendientes<br>de tagear</span>
+                </a>
+                {% else %}
+                <div class="aa-pend-ok">
+                  <span class="aa-pend-check">✓</span>
+                  <span>Todo tageado</span>
+                </div>
+                {% endif %}
+              </div>
+
+              {# ----- Módulo 3: Presupuesto consumido ----- #}
+              <div class="aa-modulo aa-presup"
+                   title="Gasto este mes vs media de los últimos 3 meses">
+                <div class="aa-presup-head">Presupuesto mes</div>
+                <div class="aa-presup-line">
+                  <div class="aa-presup-bar">
+                    <div class="aa-presup-fill {% if a.pct_consumido > 100 %}over{% elif a.pct_consumido > 75 %}warn{% endif %}"
+                         style="width: {{ a.pct_consumido if a.pct_consumido <= 100 else 100 }}%"></div>
+                  </div>
+                  <span class="aa-presup-pct {% if a.pct_consumido > 100 %}over{% elif a.pct_consumido > 75 %}warn{% endif %}">
+                    {{ "%.0f"|format(a.pct_consumido) }}%
+                  </span>
+                </div>
+                <div class="aa-presup-foot">
+                  <span class="amount">{{ a.gasto_mes_actual | eur }}</span>
+                  <span class="aa-presup-sep">/</span>
+                  <span class="amount muted">{{ a.presupuesto | eur }}</span>
+                </div>
+              </div>
+
+            </div>
+          </td>
+          <td class="col-row-actions">
+            <div class="row-dropdown" onclick="event.stopPropagation()">
+              <button class="btn-icon" onclick="toggleRowMenu(event, {{ c.id }})" title="Más opciones">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="12" cy="5" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+              </button>
+              <div class="dropdown-menu row-menu" id="row-menu-{{ c.id }}">
+                <a class="dropdown-item" href="{{ url_for('cuentas.cuenta_detalle', cuenta_id=c.id) }}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                  Ver detalle
+                </a>
+                <button class="dropdown-item"
+                        hx-get="{{ url_for('cuentas.cuenta_editar_form', cuenta_id=c.id) }}"
+                        hx-target="#modal-root" hx-swap="innerHTML"
+                        onclick="closeAllRowMenus()">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                  Editar información
+                </button>
+                <a class="dropdown-item" href="{{ url_for('cuentas.cuenta_descargar', cuenta_id=c.id) }}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                  Descargar extracto
+                </a>
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item danger" onclick="confirmarEliminarCuenta('{{ c.alias|e }}', {{ c.id }})">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                  Eliminar cuenta
+                </button>
+              </div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <script>
+      function goToDetalle(e, cuentaId) {
+        // No navegar si el click vino del menú de fila
+        if (e.target.closest('.row-dropdown')) return;
+        window.location.href = '/cuentas/' + cuentaId;
+      }
+      function toggleRowMenu(e, cuentaId) {
+        e.stopPropagation();
+        const menu = document.getElementById('row-menu-' + cuentaId);
+        const wasOpen = menu.classList.contains('open');
+        closeAllRowMenus();
+        if (!wasOpen) menu.classList.add('open');
+      }
+      function closeAllRowMenus() {
+        document.querySelectorAll('.row-menu.open').forEach(m => m.classList.remove('open'));
+      }
+      document.addEventListener('click', closeAllRowMenus);
+
+      function confirmarEliminarCuenta(alias, cuentaId) {
+        closeAllRowMenus();
+        if (!confirm(`¿Eliminar la cuenta "${alias}" y TODOS sus movimientos?\n\nEsta acción no se puede deshacer.`)) return;
+        const f = document.createElement('form');
+        f.method = 'POST';
+        f.action = '/cuentas/' + cuentaId + '/eliminar';
+        document.body.appendChild(f);
+        f.submit();
+      }
+    </script>
+    {% else %}
+    <div class="empty-state">
+      <div class="empty-state-icon">🏦</div>
+      <div class="empty-state-title">Aún no tienes cuentas</div>
+      <div>Pulsa "Añadir cuenta" arriba a la derecha para empezar.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

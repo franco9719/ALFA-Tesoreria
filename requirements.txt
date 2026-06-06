@@ -1,0 +1,21 @@
+# ALFA-Tesorería · dependencias
+# Sin versiones clavadas a propósito: usamos rangos mínimos (>=) para que pip
+# elija en cada máquina la rueda (wheel) nativa óptima. En el MacBook Pro M5
+# (Apple Silicon / arm64) esto baja automáticamente binarios arm64 ya
+# compilados, evitando conflictos de arquitectura.
+#
+# NOTA: el proyecto usa el módulo estándar `sqlite3` directamente (NO usa
+# SQLAlchemy), por eso no aparece Flask-SQLAlchemy aquí.
+
+Flask>=3.0           # servidor web + plantillas Jinja2
+Flask-Login>=0.6     # sesiones de usuario (login privado)
+Werkzeug>=3.0        # hashing de contraseñas (generate_password_hash)
+openpyxl>=3.1        # leer/escribir Excel .xlsx (import/export)
+xlrd>=2.0            # leer Excel antiguo .xls
+pdfplumber>=0.11     # importar extractos en PDF (arrastra pdfminer.six + Pillow)
+fpdf2>=2.7           # exportar informes a PDF (módulo `fpdf`)
+
+# ---- Producción ----
+gunicorn>=21.2       # servidor WSGI para producción (detrás de Nginx)
+python-dotenv>=1.0   # cargar variables de entorno desde .env en local
+psycopg[binary]>=3.1 # driver PostgreSQL (Supabase). [binary] = rueda precompilada

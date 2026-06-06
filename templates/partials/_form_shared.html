@@ -1,0 +1,47 @@
+{# Macros reutilizables para los 3 formularios. #}
+
+{% macro select_owner(owners) %}
+<div class="form-row">
+  <label class="form-label">Titular <span class="req">*</span></label>
+  <select name="owner_code" class="form-select" required>
+    {% for o in owners %}
+    <option value="{{ o.code }}" {% if o.code == 'FRANCO' %}selected{% endif %}>
+      {{ o.display_name }}
+    </option>
+    {% endfor %}
+  </select>
+</div>
+{% endmacro %}
+
+{% macro select_banco(bancos) %}
+<div class="form-row">
+  <label class="form-label">Banco <span class="req">*</span></label>
+  <select name="banco_code" class="form-select" required>
+    {% for b in bancos %}
+    <option value="{{ b.code }}">{{ b.display_name }}</option>
+    {% endfor %}
+  </select>
+</div>
+{% endmacro %}
+
+{% macro field_alias(placeholder) %}
+<div class="form-row">
+  <label class="form-label">Alias <span class="req">*</span></label>
+  <input type="text" name="alias" class="form-input" required
+         placeholder="{{ placeholder }}">
+  <div class="form-hint">Nombre con el que se mostrará en la lista.</div>
+</div>
+{% endmacro %}
+
+{% macro modal_wrapper(titulo, extra_class="") %}
+<div class="modal-backdrop" onclick="if(event.target===this)document.getElementById('modal-root').innerHTML=''">
+  <div class="modal {{ extra_class }}">
+    <div class="modal-header">
+      <div class="modal-title">{{ titulo }}</div>
+      <button type="button" class="modal-close"
+              onclick="document.getElementById('modal-root').innerHTML=''">×</button>
+    </div>
+    {{ caller() }}
+  </div>
+</div>
+{% endmacro %}

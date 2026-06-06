@@ -1,0 +1,313 @@
+{% extends "base.html" %}
+{% from 'partials/_emoji_field.html' import emoji_field %}
+{% block title %}{% if reto %}Editar reto · {{ reto.nombre }}{% else %}Nuevo reto{% endif %} · ALFA{% endblock %}
+
+{% block content %}
+<div class="retos-header">
+  <div>
+    <a href="{{ url_for('retos.retos_view') }}" class="muted small" style="text-decoration:none">← Volver a retos</a>
+    <h1 class="page-title" style="margin-bottom:0.3rem">
+      {% if reto %}Editar reto{% else %}Nuevo reto{% endif %}
+    </h1>
+    <p class="fc-sub">
+      {% if reto %}Modifica los datos. Las cuotas mensuales del Forecast se recalculan automáticamente.{% else %}Define tu próximo objetivo de ahorro.{% endif %}
+    </p>
+  </div>
+</div>
+
+<form method="post"
+      action="{% if reto %}{{ url_for('retos.retos_actualizar', reto_id=reto.id) }}{% else %}{{ url_for('retos.retos_crear') }}{% endif %}"
+      class="reto-form" id="reto-form">
+  {# ----- Selector tipo (solo en creación; en edit no se puede cambiar) ----- #}
+  {% if not reto %}
+  <div class="reto-form-section">
+    <label class="reto-form-section-title">¿Qué tipo de reto?</label>
+    <div class="reto-tipo-grid">
+      <label class="reto-tipo-card">
+        <input type="radio" name="tipo_reto" value="individual" checked onchange="actualizarPreview()">
+        <div class="reto-tipo-card-body">
+          <div class="reto-tipo-icono">👤</div>
+          <div>
+            <div class="reto-tipo-nombre">Mi Reto</div>
+            <div class="reto-tipo-desc">Ahorro propio. Solo lo aportas tú.</div>
+          </div>
+        </div>
+      </label>
+      <label class="reto-tipo-card">
+        <input type="radio" name="tipo_reto" value="conjunto" onchange="actualizarPreview()">
+        <div class="reto-tipo-card-body">
+          <div class="reto-tipo-icono">👥</div>
+          <div>
+            <div class="reto-tipo-nombre">Nuestro Reto</div>
+            <div class="reto-tipo-desc">Meta común. Ambos aportáis.</div>
+          </div>
+        </div>
+      </label>
+    </div>
+  </div>
+  {% else %}
+    <input type="hidden" name="tipo_reto" value="{{ reto.tipo_reto }}">
+  {% endif %}
+
+  {# ----- Quién lo crea (solo en creación) ----- #}
+  {% if not reto %}
+  <div class="reto-form-section">
+    <label class="form-label">¿Quién crea el reto?</label>
+    <select name="creado_por_owner_id" class="form-input">
+      {% for o in owners %}
+      <option value="{{ o.id }}">{{ o.display_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  {% else %}
+    <input type="hidden" name="creado_por_owner_id" value="{{ reto.creado_por_owner_id }}">
+  {% endif %}
+
+  {# ----- Datos básicos ----- #}
+  <div class="reto-form-section">
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Nombre <span class="req">*</span></label>
+        <input type="text" name="nombre" id="nombre" class="form-input" required placeholder="Ej. Viaje a Maldivas"
+               oninput="actualizarPreview()" value="{{ reto.nombre if reto else '' }}">
+      </div>
+      <div>
+        <label class="form-label">Icono (emoji)</label>
+        {{ emoji_field('icono', reto.icono if reto else '') }}
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Descripción</label>
+      <input type="text" name="descripcion" class="form-input" placeholder="Opcional"
+             value="{{ reto.descripcion if reto else '' }}">
+    </div>
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Importe total <span class="req">*</span></label>
+        <input type="number" name="precio_total" id="precio_total" class="form-input" required step="0.01" min="0"
+               placeholder="5000" oninput="actualizarPreview()"
+               value="{{ reto.precio_total if reto else '' }}">
+      </div>
+      <div>
+        <label class="form-label">Fecha objetivo</label>
+        <input type="date" name="fecha_objetivo" id="fecha_objetivo" class="form-input"
+               oninput="actualizarPreview()"
+               value="{{ reto.fecha_objetivo if reto else '' }}">
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Color</label>
+      <input type="color" name="color" class="form-input" value="{{ reto.color if reto else '#3b82f6' }}" style="width: 80px; height: 38px;">
+    </div>
+  </div>
+
+  {# ----- Tag/Subtag para integración con Forecast ----- #}
+  <div class="reto-form-section">
+    <label class="reto-form-section-title">Asociación con Forecast (opcional)</label>
+    <p class="muted small" style="margin-top:-0.4rem; margin-bottom:0.7rem">
+      Si asocias un tag, la cuota mensual del reto aparece automáticamente
+      como "Previsto" en el Forecast durante los meses de amortización.
+    </p>
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Tag</label>
+        <select name="tag_id" id="tag_id" class="form-input" onchange="actualizarSubtags()">
+          <option value="">— Sin asociar —</option>
+          {% for t in tags_padres %}
+          <option value="{{ t.id }}" {% if reto and reto.tag_id == t.id %}selected{% endif %}>{{ t.display_name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="form-label">Sub Tag</label>
+        <select name="subtag_id" id="subtag_id" class="form-input"
+                {% if not reto or not reto.tag_id %}disabled{% endif %}
+                data-preselect="{{ reto.subtag_id if reto and reto.subtag_id else '' }}">
+          <option value="">— Cualquier sub tag —</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Palabras clave para matcher (separadas por coma)</label>
+      <input type="text" name="palabras_clave" class="form-input"
+             placeholder="ej: ordenador, compra pc, macbook"
+             value="{{ reto.palabras_clave if reto and reto.palabras_clave else '' }}">
+      <div class="form-hint">
+        Cuando llegue una transacción cuyo concepto contenga alguna de estas
+        palabras, el reto se marca como completado automáticamente.
+        Si se deja vacío, se usa el nombre del reto como palabra clave.
+      </div>
+    </div>
+  </div>
+
+  {# ----- Reparto (solo si conjunto) ----- #}
+  <div class="reto-form-section" id="seccion-reparto" style="display:none">
+    <label class="reto-form-section-title">¿Cómo os repartís el ahorro?</label>
+    <div class="reto-reparto-grid">
+      <label class="reto-reparto-opt">
+        <input type="radio" name="reparto_conjunto" value="50_50" checked onchange="actualizarPreview()">
+        <div>
+          <b>50 / 50</b>
+          <span>Cada uno aporta lo mismo</span>
+        </div>
+      </label>
+      <label class="reto-reparto-opt">
+        <input type="radio" name="reparto_conjunto" value="proporcional" onchange="actualizarPreview()">
+        <div>
+          <b>Proporcional</b>
+          <span>Según ingresos (de momento se calcula como 50/50)</span>
+        </div>
+      </label>
+      <label class="reto-reparto-opt">
+        <input type="radio" name="reparto_conjunto" value="libre" onchange="actualizarPreview()">
+        <div>
+          <b>Libre</b>
+          <span>Cada uno aporta lo que quiere</span>
+        </div>
+      </label>
+    </div>
+  </div>
+
+  {# ----- Ya ahorrado ----- #}
+  <div class="reto-form-section" id="seccion-ahorro-individual">
+    <label class="form-label">¿Ya tienes algo ahorrado?</label>
+    <input type="number" name="ahorrado_individual" id="ahorrado_individual" class="form-input"
+           step="0.01" min="0" placeholder="0" oninput="actualizarPreview()"
+           value="{{ reto.ahorrado_individual if reto else 0 }}">
+  </div>
+  <div class="reto-form-section" id="seccion-ahorro-conjunto" style="display:none">
+    <label class="form-label">¿Ya teníais algo ahorrado?</label>
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label small">Alba</label>
+        <input type="number" name="ahorrado_alba" id="ahorrado_alba" class="form-input"
+               step="0.01" min="0" oninput="actualizarPreview()"
+               value="{{ reto.ahorrado_alba if reto else 0 }}">
+      </div>
+      <div>
+        <label class="form-label small">Franco</label>
+        <input type="number" name="ahorrado_franco" id="ahorrado_franco" class="form-input"
+               step="0.01" min="0" oninput="actualizarPreview()"
+               value="{{ reto.ahorrado_franco if reto else 0 }}">
+      </div>
+    </div>
+  </div>
+
+  {# ----- Panel informativo en vivo (NO es un botón) ----- #}
+  <div class="reto-preview" id="reto-preview" role="status" aria-live="polite">
+    <span class="reto-preview-ico">🧮</span>
+    <span class="reto-preview-txt">Introduce un importe y una fecha para ver tu cuota mensual.</span>
+  </div>
+
+  <div class="reto-form-footer">
+    <a href="{{ url_for('retos.retos_view') }}" class="btn btn-ghost">Cancelar</a>
+    <button type="submit" id="retoSubmit" class="btn btn-primary" disabled>
+      {% if reto %}Guardar cambios{% else %}Crear reto{% endif %}
+    </button>
+  </div>
+</form>
+
+<script>
+  /* Mostrar/ocultar secciones según el tipo + recalcular preview en vivo. */
+  function getTipo() {
+    return document.querySelector('input[name="tipo_reto"]:checked').value;
+  }
+
+  function getReparto() {
+    const el = document.querySelector('input[name="reparto_conjunto"]:checked');
+    return el ? el.value : '50_50';
+  }
+
+  function mesesHasta(fechaIso) {
+    if (!fechaIso) return 1;
+    const obj = new Date(fechaIso);
+    const hoy = new Date();
+    let m = (obj.getFullYear() - hoy.getFullYear()) * 12 + (obj.getMonth() - hoy.getMonth());
+    if (obj.getDate() < hoy.getDate()) m -= 1;
+    return Math.max(1, m);
+  }
+
+  function fmt(n) {
+    if (!isFinite(n)) return '0';
+    return n.toLocaleString('es-ES', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+  }
+
+  function actualizarPreview() {
+    const tipo = getTipo();
+    const precio = parseFloat(document.getElementById('precio_total').value) || 0;
+    const fecha = document.getElementById('fecha_objetivo').value;
+    const meses = mesesHasta(fecha);
+
+    // Mostrar/ocultar secciones
+    document.getElementById('seccion-reparto').style.display = tipo === 'conjunto' ? '' : 'none';
+    document.getElementById('seccion-ahorro-individual').style.display = tipo === 'individual' ? '' : 'none';
+    document.getElementById('seccion-ahorro-conjunto').style.display = tipo === 'conjunto' ? '' : 'none';
+
+    let ahorrado, cuotaTotal, html;
+    if (tipo === 'individual') {
+      ahorrado = parseFloat(document.getElementById('ahorrado_individual').value) || 0;
+      const falta = Math.max(0, precio - ahorrado);
+      cuotaTotal = falta / meses;
+      if (precio <= 0) {
+        html = 'Introduce un importe para ver tu cuota.';
+      } else {
+        html = `Tendrás que ahorrar <b>${fmt(cuotaTotal)} €/mes</b> durante <b>${meses}</b> mes(es)` +
+               (falta < precio ? ` (te falta <b>${fmt(falta)} €</b>)` : '');
+      }
+    } else {
+      const a = parseFloat(document.getElementById('ahorrado_alba').value) || 0;
+      const b = parseFloat(document.getElementById('ahorrado_franco').value) || 0;
+      ahorrado = a + b;
+      const falta = Math.max(0, precio - ahorrado);
+      cuotaTotal = falta / meses;
+      const reparto = getReparto();
+      const cuotaCada = (reparto === '50_50' || reparto === 'proporcional') ? cuotaTotal / 2 : null;
+
+      if (precio <= 0) {
+        html = 'Introduce un importe para ver vuestra cuota.';
+      } else if (reparto === 'libre') {
+        html = `Tendréis que ahorrar <b>${fmt(cuotaTotal)} €/mes</b> en total durante <b>${meses}</b> mes(es). ` +
+               `Cada uno aporta lo que quiera.`;
+      } else {
+        html = `Tendréis que ahorrar <b>${fmt(cuotaTotal)} €/mes</b> en total ` +
+               `(<b>${fmt(cuotaCada)} €</b> cada uno) durante <b>${meses}</b> mes(es)` +
+               (falta < precio ? `. Os falta <b>${fmt(falta)} €</b>` : '');
+      }
+    }
+    document.querySelector('#reto-preview .reto-preview-txt').innerHTML = html;
+
+    // Botón real: habilitado solo si los campos obligatorios están completos
+    // (nombre + importe > 0). El owner ya viene fijado en modo conjunto/edición.
+    const nombreOk = (document.getElementById('nombre').value || '').trim().length > 0;
+    const submitBtn = document.getElementById('retoSubmit');
+    if (submitBtn) submitBtn.disabled = !(nombreOk && precio > 0);
+  }
+
+  // ----- Actualizar dropdown de Subtag según el Tag seleccionado -----
+  const SUBTAGS_POR_PARENT = {{ subtags_por_parent|tojson }};
+  function actualizarSubtags() {
+    const tagSel = document.getElementById('tag_id');
+    const subSel = document.getElementById('subtag_id');
+    const preselect = parseInt(subSel.dataset.preselect, 10);
+    subSel.innerHTML = '<option value="">— Cualquier sub tag —</option>';
+    const parentId = parseInt(tagSel.value, 10);
+    if (!parentId) {
+      subSel.disabled = true;
+      return;
+    }
+    const subs = SUBTAGS_POR_PARENT[parentId] || [];
+    subs.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.textContent = s.display_name;
+      if (s.id === preselect) opt.selected = true;
+      subSel.appendChild(opt);
+    });
+    subSel.disabled = subs.length === 0;
+  }
+
+  // Inicializar
+  actualizarSubtags();
+  actualizarPreview();
+</script>
+{% endblock %}

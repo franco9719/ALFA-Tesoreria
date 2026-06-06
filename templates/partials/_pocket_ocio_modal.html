@@ -1,0 +1,108 @@
+{# Modal: configurar qué tags/subtags cuentan como gasto de ocio / no
+   presupuestado, asignados a una persona (Alba / Franco).
+   Se incluye una sola vez por página. #}
+<div id="ocioCfgModal" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)cerrarOcioCfg()">
+  <div class="modal audit-modal" role="dialog" aria-modal="true">
+    <div class="modal-header">
+      <h3 class="modal-title">🏷️ Gastos de ocio / no presupuestados</h3>
+      <button type="button" class="modal-close" onclick="cerrarOcioCfg()" aria-label="Cerrar">×</button>
+    </div>
+    <div class="modal-body audit-body">
+      <p class="muted small" style="margin-top:-0.3rem">
+        Marca qué tags y subtags cuentan como “disfrute” y a quién se le imputan.
+        El margen de disfrute usará exactamente estos.
+      </p>
+      <input type="search" id="ocioCfgFiltro" class="gp-search" placeholder="🔍 Buscar tag o subtag…"
+             oninput="ocioCfgPintar()" autocomplete="off" style="margin-bottom:0.7rem; max-width:100%;">
+      <div id="ocioCfgLista" class="ocio-cfg-lista">
+        <div class="muted" style="padding:1rem">Cargando…</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const _ocioCfgURL = "{{ url_for('forecast.pocket_ocio_config_get') }}";
+  const _ocioCfgSetURL = "{{ url_for('forecast.pocket_ocio_config_set') }}";
+  let _ocioCfg = null;   // {buckets:{...}, disponibles:[...]}
+  let _ocioCfgDirty = false;
+
+  function _ocioEsc(s){return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+  function abrirOcioConfig() {
+    _ocioCfgDirty = false;
+    document.getElementById('ocioCfgModal').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+    document.getElementById('ocioCfgFiltro').value = '';
+    document.getElementById('ocioCfgLista').innerHTML = '<div class="muted" style="padding:1rem">Cargando…</div>';
+    fetch(_ocioCfgURL).then(r => r.json()).then(d => { _ocioCfg = d; ocioCfgPintar(); })
+      .catch(() => { document.getElementById('ocioCfgLista').innerHTML = '<div class="muted" style="padding:1rem">Error al cargar.</div>'; });
+  }
+  function cerrarOcioCfg() {
+    document.getElementById('ocioCfgModal').style.display = 'none';
+    document.body.style.overflow = '';
+    // Si se cambió algo, recargar para refrescar el margen de disfrute.
+    if (_ocioCfgDirty) { _ocioCfgDirty = false; window.reloadKeepingScroll ? window.reloadKeepingScroll() : location.reload(); }
+  }
+
+  const _OCIO_BANDAS = ['alba','franco'];
+  const _OCIO_NB = {alba:'👩🏻 Alba', franco:'🧑🏻 Franco'};
+  const _OCIO_EMOJI = {alba:'👩🏻', franco:'🧑🏻'};
+
+  function _bucketDe(tagId) {
+    for (const b of _OCIO_BANDAS)
+      if ((_ocioCfg.buckets[b] || []).some(x => x.id === tagId)) return b;
+    return null;
+  }
+
+  function ocioCfgPintar() {
+    if (!_ocioCfg) return;
+    const q = (document.getElementById('ocioCfgFiltro').value || '').trim().toLowerCase();
+    const filtrados = _ocioCfg.disponibles.filter(t => !q || t.nombre.toLowerCase().includes(q));
+    const nb = b => _OCIO_NB[b];
+    let h = '';
+    // Aviso de tags huérfanos de la antigua banda "Conjunto" (a reasignar).
+    const legacy = _ocioCfg.legacy || [];
+    if (legacy.length) {
+      h += '<div class="ocio-cfg-legacy">⚠️ ' + legacy.length +
+        ' tag(s) estaban en la banda «Conjunto» (eliminada). Reasígnalos a Alba o Franco — '+
+        'el gasto común ahora se reparte desglosándolo: ' +
+        legacy.map(t => _ocioEsc(t.nombre)).join(', ') + '.</div>';
+    }
+    h += '<div class="ocio-cfg-resumen">';
+    for (const b of _OCIO_BANDAS)
+      h += '<span class="ocio-cfg-badge ' + b + '">' + nb(b) + ': ' + (_ocioCfg.buckets[b]||[]).length + '</span>';
+    h += '</div><table class="audit-table"><thead><tr><th>Tag / Subtag</th><th class="right">Cuenta como ocio de…</th></tr></thead><tbody>';
+    for (const t of filtrados) {
+      const cur = _bucketDe(t.id);
+      let botones = '';
+      for (const b of _OCIO_BANDAS) {
+        const on = cur === b ? ' on' : '';
+        botones += '<button type="button" class="ocio-cfg-btn ' + b + on + '" ' +
+          'onclick="ocioCfgSet(' + t.id + ',\'' + b + '\')" title="' + nb(b) + '">' +
+          _OCIO_EMOJI[b] + '</button>';
+      }
+      botones += '<button type="button" class="ocio-cfg-btn none' + (cur?'':' on') + '" ' +
+        'onclick="ocioCfgSet(' + t.id + ',\'\')" title="No es ocio">∅</button>';
+      h += '<tr><td>' + (t.es_subtag ? '↳ ' : '') + _ocioEsc(t.nombre) + '</td>' +
+           '<td class="right ocio-cfg-cell">' + botones + '</td></tr>';
+    }
+    h += '</tbody></table>';
+    document.getElementById('ocioCfgLista').innerHTML = h;
+  }
+
+  function ocioCfgSet(tagId, bucket) {
+    fetch(_ocioCfgSetURL, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({tag_id: tagId, bucket: bucket}),
+    }).then(r => r.json()).then(d => {
+      if (!d.ok) { alert(d.error || 'Error'); return; }
+      _ocioCfg = d; _ocioCfgDirty = true; ocioCfgPintar();
+    }).catch(() => alert('No se pudo guardar.'));
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.getElementById('ocioCfgModal').style.display !== 'none') cerrarOcioCfg();
+  });
+</script>

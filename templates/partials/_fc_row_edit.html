@@ -1,0 +1,49 @@
+{# Fila editable de la tabla Forecast. Incluida desde forecast.html con la
+   variable `r` (un row con monthly_budget, monthly_real, color, display_name,
+   tag_id, es_ingreso). #}
+{% set es_padre_suma = (not r.is_subtag) and r.tiene_subtags %}
+<tr class="{% if r.is_subtag %}fc-tr-sub{% elif es_padre_suma %}fc-tr-parent-suma{% endif %}">
+  <td class="fc-tag-cell">
+    {% if r.is_subtag %}<span class="fc-row-arrow">↳</span>{% endif %}
+    <span class="fc-tag-dot" style="background:{{ r.color }}"></span>
+    {{ r.display_name }}
+    {% if es_padre_suma %}<span class="fc-suma-badge" title="Se calcula automáticamente sumando sus subtags">Σ subtags</span>{% endif %}
+  </td>
+  <td class="fc-tipo-cell">
+    {# Mini-form inline para cambiar la clasificación (ingreso/gasto). #}
+    <form method="post" action="{{ url_for('forecast.forecast_toggle_es_ingreso', tag_id=r.tag_id) }}" style="display:inline">
+      <input type="hidden" name="year" value="{{ year }}">
+      <input type="hidden" name="es_ingreso" value="{% if r.es_ingreso %}0{% else %}1{% endif %}">
+      <button type="submit" class="fc-tipo-toggle {% if r.es_ingreso %}ingreso{% else %}gasto{% endif %}"
+              title="Click para cambiar a {% if r.es_ingreso %}Gasto{% else %}Ingreso{% endif %}">
+        {% if r.es_ingreso %}Ingreso{% else %}Gasto{% endif %}
+      </button>
+    </form>
+  </td>
+  {% for m in range(1, 13) %}
+    {% set valor = r.monthly_budget[m-1] %}
+    <td class="fc-num">
+      {% if es_padre_suma %}
+        {# Tag general: solo lectura, muestra la suma de los subtags (en €). #}
+        <span class="fc-cell-readonly">{% if valor %}{{ valor | eur }}{% else %}—{% endif %}</span>
+      {% else %}
+        <span class="fc-cell-edit">
+          <input type="number" step="0.01" min="0"
+                 name="b_{{ r.tag_id }}_{{ m }}"
+                 value="{% if valor %}{{ "%.2f"|format(valor) }}{% endif %}"
+                 class="fc-cell-input"
+                 oninput="fcRecalcTotal({{ r.tag_id }})"
+                 placeholder="—">
+          {% if m == 1 %}
+          <button type="button" class="fc-copy-mes" tabindex="-1"
+                  title="Copiar el valor de enero a febrero–diciembre"
+                  onclick="fcCopiarFila({{ r.tag_id }})">📋</button>
+          {% endif %}
+        </span>
+      {% endif %}
+    </td>
+  {% endfor %}
+  <td class="fc-num fc-total" data-row-total="{{ r.tag_id }}">
+    {% if es_padre_suma %}{{ r.budget_total | eur }}{% else %}{{ "%.0f"|format(r.budget_total) }}{% endif %}
+  </td>
+</tr>

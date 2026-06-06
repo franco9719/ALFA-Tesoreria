@@ -1,0 +1,56 @@
+{% from "partials/_form_shared.html" import select_owner, select_banco, field_alias, modal_wrapper %}
+
+{% call modal_wrapper("Nuevo préstamo / hipoteca") %}
+<form hx-post="{{ url_for('cuentas.cuenta_crear') }}" hx-swap="none">
+  <input type="hidden" name="tipo_ui" value="prestamo">
+
+  <div class="modal-body">
+    {{ field_alias("Hipoteca piso") }}
+
+    <div class="form-row two-col">
+      {{ select_owner(owners) }}
+      {{ select_banco(bancos) }}
+    </div>
+
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Importe total <span class="req">*</span></label>
+        <input type="text" name="importe_total" class="form-input"
+               placeholder="180.000,00" inputmode="decimal" required>
+      </div>
+      <div>
+        <label class="form-label">Cuota mensual <span class="req">*</span></label>
+        <input type="text" name="cuota_mensual" class="form-input"
+               placeholder="650,00" inputmode="decimal" required>
+      </div>
+    </div>
+
+    <div class="form-row two-col">
+      <div>
+        <label class="form-label">Fecha de inicio</label>
+        <input type="date" name="fecha_apertura" class="form-input">
+      </div>
+      <div>
+        <label class="form-label">Fecha de fin</label>
+        <input type="date" name="fecha_cierre" class="form-input">
+        <div class="form-hint">Si se conoce.</div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <label class="form-label">Notas</label>
+      <input type="text" name="notas" class="form-input" placeholder="Opcional">
+    </div>
+  </div>
+
+  <div class="modal-footer">
+    <button type="button" class="back-link"
+            hx-get="{{ url_for('cuentas.cuenta_nueva_paso1') }}"
+            hx-target="#modal-root"
+            hx-swap="innerHTML">← Cambiar tipo</button>
+    <button type="button" class="btn btn-ghost"
+            onclick="document.getElementById('modal-root').innerHTML=''">Cancelar</button>
+    <button type="submit" class="btn btn-primary">Crear préstamo</button>
+  </div>
+</form>
+{% endcall %}
